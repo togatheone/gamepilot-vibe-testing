@@ -52,7 +52,7 @@ When asking an AI to help with a run, share the adapter contract, relevant polic
 
 The adapter also reads per-actor `planting_bomb` and `extracting` states. Compact traces include ARTIFIC, FRANCOT, CAMION, and every mission objective with completion and interaction flags. These signals support policies for bomb objectives and extraction; the included Commandos policy still covers mission 0000 only.
 
-`examples/commandos-mission0001-policy.py` is an experimental first policy for mission 0001. It uses authored waypoints to intercept CAMION, probes nearby navmesh routes to reduce hostile exposure, ferries ARTIFIC to DEPOSITO, places the charge, and plans extraction using ordinary SDL inputs. Twenty-one unit tests cover its main transitions, including duplicate vehicle telemetry and movement-aware boarding. A 60-second Ruzu run ferried CONDUC across the river and advanced him toward CAMION, but did not board the truck or finish the mission; the live route still needs refinement.
+`examples/commandos-mission0001-policy.py` is an experimental first policy for mission 0001. It uses authored waypoints to intercept CAMION, probes nearby navmesh routes to reduce hostile exposure, ferries ARTIFIC to DEPOSITO, places the charge, and plans extraction using ordinary SDL inputs. Twenty-four unit tests cover its main transitions, including duplicate vehicle telemetry, restart recovery, movement-aware boarding, and fatal-state reporting. Live Ruzu runs ferried CONDUC across the river, but the navmesh returned no reachable truck approach from the landing point and active patrols killed him. The policy now stops with a failure result when a required actor dies; full-mission completion remains unverified.
 
 ## Included examples
 
