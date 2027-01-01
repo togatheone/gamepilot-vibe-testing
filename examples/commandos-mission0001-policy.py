@@ -35,6 +35,7 @@ def create_adapter():
     return _adapter_module.CommandosAdapter(
         os.environ["GAMEPILOT_COMMAND_DIR"],
         timeout_seconds=float(os.environ.get("GAMEPILOT_COMMAND_TIMEOUT_S", "30")),
+        max_state_age_seconds=float(os.environ.get("GAMEPILOT_COMMAND_STATE_STALE_S", "12")),
     )
 
 
@@ -48,7 +49,16 @@ def _distance(a: dict, b: dict | tuple | list) -> float:
 
 
 def _actors(observation: dict) -> dict[str, dict]:
-    return {actor["token"].upper(): actor for actor in observation.get("actors", [])}
+    grouped: dict[str, list[dict]] = {}
+    for actor in observation.get("actors", []):
+        grouped.setdefault(actor["token"].upper(), []).append(actor)
+    actors = {token: candidates[0] for token, candidates in grouped.items()}
+    lanchero = actors.get("LANCHERO")
+    balsa_candidates = [actor for actor in grouped.get("BALSA", [])
+                        if actor.get("vehicle")]
+    if lanchero is not None and balsa_candidates:
+        actors["BALSA"] = min(balsa_candidates, key=lambda boat: _distance(boat, lanchero))
+    return actors
 
 
 def _move(observation: dict, actor: dict, point: tuple[float, float, float],
@@ -171,6 +181,10 @@ def _safe_move(observation: dict, actor: dict,
     """Probe nearby foot targets and move to the reachable route with least threat exposure."""
     if actor.get("dead") or actor.get("extracted") or actor.get("boarded"):
         return None
+    # Let an issued move finish before asking the bridge for another path batch.
+    # Re-probing mid-movement kept replacing the actor's current route.
+    if actor.get("moving"):
+        return None
     if _distance(actor, center) <= BOARD_DISTANCE:
         memory.pop("safe_move", None)
         return None
@@ -210,7 +224,7 @@ def _safe_move(observation: dict, actor: dict,
     if not reachable:
         request["after"] = max((item.get("sequence", -1) for item in probes), default=request["after"])
         request["requested_at"] = time.monotonic()
-        request["probe_sent"] = False
+        request["probe_sent"] = True
         return None
     hostiles = [item for item in observation.get("actors", [])
                 if item.get("hostile") and not item.get("dead")]
@@ -256,17 +270,40 @@ def decide(observation: dict, memory: dict) -> dict:
                 return {"action": action, "summary": "LANCHERO approaching BALSA", "memory": memory}
             action = _key(observation, lanchero, "x", "board-balsa", memory)
             return {"action": action, "summary": "LANCHERO boarding BALSA", "memory": memory}
-        if _distance(lanchero, INTERCEPT) > BOARD_DISTANCE and not lanchero.get("moving"):
-            action = _move(observation, lanchero, INTERCEPT, "boat-to-intercept", memory)
-            return {"action": action, "summary": "BALSA moving to the authored truck intercept", "memory": memory}
-        if _distance(conduc, INTERCEPT) > BOARD_DISTANCE and not conduc.get("moving"):
-            action = _safe_move(observation, conduc, INTERCEPT,
-                                "conduc-to-intercept", memory, radius=70.0)
-            return {"action": action, "summary": "CONDUC probing a safer approach to CAMION", "memory": memory}
+        if (memory.get("conduc_ferry_phase") == "disembarking" and
+                not _boarded(conduc, balsa)):
+            memory["conduc_ferried"] = True
+            memory.pop("conduc_ferry_phase", None)
+        if not memory.get("conduc_ferried"):
+            if not _boarded(conduc, balsa):
+                if _distance(lanchero, SOUTH_BANK) > BOARD_DISTANCE and not lanchero.get("moving"):
+                    action = _move(observation, lanchero, SOUTH_BANK,
+                                   "boat-to-conduc", memory)
+                    return {"action": action, "summary": "BALSA returning to ferry CONDUC", "memory": memory}
+                if _distance(conduc, balsa) > BOARD_DISTANCE and not conduc.get("moving"):
+                    action = _move(observation, conduc,
+                                   (balsa["x"], balsa["y"], balsa["z"]),
+                                   "conduc-to-balsa", memory, BOARD_DISTANCE)
+                    return {"action": action, "summary": "CONDUC approaching BALSA", "memory": memory}
+                action = _key(observation, conduc, "x", "board-conduc-balsa", memory)
+                return {"action": action, "summary": "CONDUC boarding BALSA", "memory": memory}
+            if _distance(lanchero, INTERCEPT) > BOARD_DISTANCE and not lanchero.get("moving"):
+                action = _move(observation, lanchero, INTERCEPT, "boat-to-intercept", memory)
+                return {"action": action, "summary": "BALSA ferrying CONDUC to the north bank", "memory": memory}
+            if _distance(lanchero, INTERCEPT) > BOARD_DISTANCE or lanchero.get("moving"):
+                return {"action": None, "summary": "waiting for BALSA to reach the north bank", "memory": memory}
+            memory["conduc_ferry_phase"] = "disembarking"
+            action = _key(observation, conduc, "x", "leave-balsa-conduc", memory)
+            return {"action": action, "summary": "CONDUC disembarking near the truck route", "memory": memory}
+        if _distance(conduc, camion) <= BOARD_DISTANCE and conduc.get("moving"):
+            return {"action": None, "summary": "CONDUC finishing approach to CAMION", "memory": memory}
         if _distance(conduc, camion) <= BOARD_DISTANCE:
             action = _key(observation, conduc, "x", "capture-camion", memory)
             return {"action": action, "summary": "CONDUC boarding CAMION", "memory": memory}
-        return {"action": None, "summary": "waiting for CAMION to reach the intercept", "memory": memory}
+        action = _safe_move(observation, conduc,
+                            (camion["x"], camion["y"], camion["z"]),
+                            "conduc-to-camion", memory, radius=70.0)
+        return {"action": action, "summary": "CONDUC probing a route from the north bank to CAMION", "memory": memory}
 
     # Return the ferry for ARTIFIC, carry him to the authored deposit zone,
     # and plant the charge with the normal B input.
@@ -310,6 +347,8 @@ def decide(observation: dict, memory: dict) -> dict:
     # authored extraction point. The ferry retrieves the two commandos on the
     # southern bank and carries them to the same exit.
     if not _boarded(artific, camion) and not artific.get("extracted"):
+        if _distance(artific, camion) <= BOARD_DISTANCE and artific.get("moving"):
+            return {"action": None, "summary": "ARTIFIC finishing approach to CAMION", "memory": memory}
         if _distance(artific, camion) > BOARD_DISTANCE and not artific.get("moving"):
             action = _safe_move(observation, artific,
                                 (camion["x"], camion["y"], camion["z"]),
@@ -352,3 +391,4 @@ def decide(observation: dict, memory: dict) -> dict:
             return {"action": action, "summary": "BALSA carrying the squad to the authored extraction point", "memory": memory}
 
     return {"action": None, "summary": "waiting for the extraction triggers to finish", "memory": memory}
+
