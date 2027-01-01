@@ -52,11 +52,14 @@ When asking an AI to help with a run, share the adapter contract, relevant polic
 
 The adapter also reads per-actor `planting_bomb` and `extracting` states. Compact traces include ARTIFIC, FRANCOT, CAMION, and every mission objective with completion and interaction flags. These signals support policies for bomb objectives and extraction; the included Commandos policy still covers mission 0000 only.
 
+`examples/commandos-mission0001-policy.py` is an experimental first policy for mission 0001. It uses authored waypoints to intercept CAMION, ferry ARTIFIC to DEPOSITO, place the charge, and plan extraction using ordinary SDL inputs. Unit tests cover its main transitions; a complete active-hostile Ruzu run is still pending.
+
 ## Included examples
 
 - `plugin-demo.py`: minimal local policy contract.
 - `grid-collect-game.py`: a small self-contained game with a key and an exit.
 - `commandos-mission0000-policy.py` and `commandos-sdmc-adapter.py`: a real-game integration example for one specific port.
+- `commandos-mission0001-policy.py`: experimental mission strategy, not yet validated in a full emulator run.
 - `template.json`: starter visual plan.
 - `authoring-checklist.pt-BR.md`: policy authoring checklist.
 
