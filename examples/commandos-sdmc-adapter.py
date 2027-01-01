@@ -137,7 +137,7 @@ class CommandosAdapter:
                 value = fields[1]
                 if kind in ("frame", "selected", "screen", "mission",
                             "title_selection", "mission_selection"):
-                    value = int(value)
+                    value = int(value) if value else None
                 elif kind in ("actors", "objectives"):
                     value = int(value)
                     facts[f"{kind}_count"] = value
