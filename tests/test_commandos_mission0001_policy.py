@@ -76,6 +76,41 @@ class Mission0001PolicyTests(unittest.TestCase):
         self.assertEqual(result["action"], {"type": "key", "key": "x"})
         self.assertIn("boarding CAMION", result["summary"])
 
+    def test_probes_ground_routes_before_conduc_approach(self) -> None:
+        actors = observation()["actors"]
+        by_token = {item["token"]: item for item in actors}
+        by_token["LANCHERO"].update(x=1155.0, y=1152.0)
+        by_token["BALSA"].update(x=1155.0, y=1152.0)
+        result = POLICY.decide(observation(selected=3, actors=actors), {})
+        self.assertEqual(result["action"]["type"], "probe_paths")
+        self.assertEqual(result["action"]["actor"], 3)
+        self.assertEqual(len(result["action"]["targets"]), 9)
+
+    def test_chooses_safer_reachable_route_for_conduc(self) -> None:
+        actors = observation()["actors"]
+        by_token = {item["token"]: item for item in actors}
+        by_token["LANCHERO"].update(x=1155.0, y=1152.0)
+        by_token["BALSA"].update(x=1155.0, y=1152.0)
+        state = observation(selected=3, actors=actors)
+        memory: dict = {}
+        first = POLICY.decide(state, memory)
+        candidates = first["action"]["targets"]
+        origin = [by_token["CONDUC"]["x"], by_token["CONDUC"]["y"], 0.0]
+        state["actors"].append({"index": 99, "token": "GUARD", "x": candidates[1][0],
+                                "y": candidates[1][1], "z": 0.0, "hostile": True,
+                                "dead": False, "alerted": True, "attacking": False})
+        state["path_probes"] = [
+            {"sequence": 7, "actor": 3, "candidate_index": index,
+             "reachable": True, "length": 1000.0,
+             "origin": origin, "target": target,
+             "route": [origin, target]}
+            for index, target in enumerate(candidates)
+        ]
+        result = POLICY.decide(state, memory)
+        self.assertEqual(result["action"]["type"], "move_to")
+        self.assertNotEqual((result["action"]["x"], result["action"]["y"]),
+                            (candidates[1][0], candidates[1][1]))
+
     def test_selects_artific_to_board_ferry_for_deposito(self) -> None:
         actors = observation()["actors"]
         by_token = {item["token"]: item for item in actors}
