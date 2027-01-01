@@ -1,0 +1,30 @@
+{
+  "name": "substitua-pelo-fluxo-do-seu-jogo",
+  "start": "tela_inicial",
+  "max_seconds": 180,
+  "max_transitions": 12,
+  "states": {
+    "tela_inicial": {
+      "when": { "image": "home-marker.png" },
+      "actions": [{ "type": "click_image", "image": "start-button.png" }],
+      "next": "partida",
+      "timeout_seconds": 15,
+      "on_timeout": "failure"
+    },
+    "partida": {
+      "when": { "image": "in-game-marker.png" },
+      "actions": [{ "type": "press", "key": "space" }],
+      "next": "fim",
+      "timeout_seconds": 30,
+      "on_timeout": "failure"
+    },
+    "fim": {
+      "when": { "image": "success-marker.png" },
+      "actions": [],
+      "next": "success",
+      "timeout_seconds": 60,
+      "on_timeout": "failure"
+    }
+  }
+}
+
