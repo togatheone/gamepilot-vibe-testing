@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gamepilot-local"
+version = "0.1.0"
+description = "Token-efficient local agents for repeatable game testing"
+readme = "README.pt-BR.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+desktop = ["pyautogui>=0.9.54", "opencv-python>=4.8"]
+
+[project.scripts]
+gamepilot = "gamepilot.cli:main"
+
+[tool.setuptools]
+packages = ["gamepilot"]
+
