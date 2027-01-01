@@ -52,7 +52,7 @@ Al pedir ayuda a una IA, comparte el contrato del adaptador, el código relevant
 
 El adaptador también lee los estados `planting_bomb` y `extracting` de cada actor. Los traces compactos incluyen ARTIFIC, FRANCOT, CAMION y todos los objetivos de la misión con sus estados de finalización e interacción. Estas señales permiten crear policies para objetivos con explosivos y extracción; la policy de Commandos incluida todavía cubre solo la misión 0000.
 
-`examples/commandos-mission0001-policy.py` es la primera policy experimental para la misión 0001. Usa waypoints authored para interceptar el CAMION, consulta rutas cercanas del navmesh para reducir la exposición a enemigos, transporta a ARTIFIC hasta DEPOSITO, coloca la bomba y planifica la extracción con entradas SDL normales. Dieciocho pruebas unitarias cubren las transiciones principales, incluida una secuencia completa de acciones simulada; aún falta una ejecución completa contra enemigos activos en Ruzu.
+`examples/commandos-mission0001-policy.py` es la primera policy experimental para la misión 0001. Usa waypoints authored para interceptar el CAMION, consulta rutas cercanas del navmesh para reducir la exposición a enemigos, transporta a ARTIFIC hasta DEPOSITO, coloca la bomba y planifica la extracción con entradas SDL normales. La suite local tiene 18 pruebas de telemetría y policy, incluida una secuencia completa de acciones simulada; aún falta una ejecución completa contra enemigos activos en Ruzu.
 
 ## Ejemplos incluidos
 
