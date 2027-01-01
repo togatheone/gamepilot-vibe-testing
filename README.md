@@ -52,7 +52,9 @@ When asking an AI to help with a run, share the adapter contract, relevant polic
 
 The adapter also reads per-actor `planting_bomb` and `extracting` states. Compact traces include ARTIFIC, FRANCOT, CAMION, and every mission objective with completion and interaction flags. These signals support policies for bomb objectives and extraction; the included Commandos policy still covers mission 0000 only.
 
-`examples/commandos-mission0001-policy.py` is an experimental first policy for mission 0001. It uses authored waypoints to intercept CAMION, probes nearby navmesh routes to reduce hostile exposure, ferries ARTIFIC to DEPOSITO, places the charge, and plans extraction using ordinary SDL inputs. The local suite has 30 tests across the two mission 0001 policies, covering transitions, vehicle telemetry, restart recovery, and fatal-state reporting. `commandos-mission0001-boat-capture-probe.py` separately tests a BALSA–CAMION rendezvous using the port's observed landing point and foot waypoint. In recent live Ruzu runs, CONDUC crossed the river but arrived after the truck had passed; patrols killed him. GamePilot has not completed mission 0001.
+`examples/commandos-mission0001-policy.py` is an experimental first policy for mission 0001. It uses authored waypoints to intercept CAMION, probes nearby navmesh routes to reduce hostile exposure, ferries ARTIFIC to DEPOSITO, places the charge, and plans extraction using ordinary SDL inputs. The local suite has 32 tests across the two mission 0001 policies, covering transitions, vehicle telemetry, restart recovery, and fatal-state reporting. `commandos-mission0001-boat-capture-probe.py` separately tests a BALSA–CAMION rendezvous using the port's observed landing point and foot waypoint. In recent live Ruzu runs, CONDUC crossed the river but arrived after the truck had passed; patrols killed him. GamePilot has not completed mission 0001.
+
+The trace now records CAMION's angle, the world-space entry point for seat 0, and CONDUC's current distance to that seat. In Ruzu runs 008 and 009, the distance grew as the truck advanced and the capture still failed.
 
 ## Included examples
 
