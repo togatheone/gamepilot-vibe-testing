@@ -34,8 +34,8 @@ def distance(a: dict, b: dict) -> float:
 
 
 def _move(observation: dict, actor: dict, target: dict, memory: dict, tag: str,
-          tolerance: float = 90.0) -> dict | None:
-    if distance(actor, target) <= tolerance or actor.get("moving"):
+          tolerance: float = 90.0, retarget_while_moving: bool = False) -> dict | None:
+    if distance(actor, target) <= tolerance or (actor.get("moving") and not retarget_while_moving):
         return None
     if observation.get("selected") != actor["index"]:
         return {"type":"select_actor", "actor":actor["index"]}
@@ -128,8 +128,16 @@ def decide(observation: dict, memory: dict) -> dict:
         width,height=(map_size[0],map_size[1]) if len(map_size)>=2 else (0,0)
     if width<=0 or height<=0 or not (0<=truck["x"]<width and 0<=truck["y"]<height):
         return {"action":None,"summary":"waiting for CAMION to enter loaded map bounds","memory":memory}
-    if distance(c,truck)<=120:
+    seat = truck.get("seat0_entry")
+    seat_target = (dict(zip(("x", "y", "z"), seat)) if seat is not None else
+                   {"x": truck["x"], "y": truck["y"], "z": truck.get("z", 0)})
+    seat_distance = distance(c, seat_target)
+    if seat_distance <= 82:
         return {"action":_key(observation,c,memory,"conduc-board-camion"),
                 "summary":"CONDUC boarding CAMION after BALSA clears","memory":memory}
-    return {"action":None,"summary":"waiting for CAMION to pass the validated route point","memory":memory}
+    action = _move(observation,c,seat_target,memory,"conduc-intercept-camion",82,
+                   retarget_while_moving=True)
+    return {"action":action,
+            "summary":f"CONDUC approaching CAMION driver seat ({seat_distance:.1f})",
+            "memory":memory}
 
