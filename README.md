@@ -50,7 +50,7 @@ When asking an AI to help with a run, share the adapter contract, relevant polic
 
 `examples/commandos-mission0000-policy.py` uses `examples/commandos-sdmc-adapter.py` with an opt-in telemetry and SDL input bridge. A recorded run of mission 0000 completed the radio objective, detonated BARRIL1, and kept COMANDO alive at 10 HP after 1,806 steps and 117 actions. The policy and adapter are examples; they require the separate native port bridge, which is not included here.
 
-The adapter also reads per-actor `planting_bomb` and `extracting` states, and compact traces include ARTIFIC, FRANCOT, and CAMION. These signals support policies for bomb objectives and extraction; the included Commandos policy still covers mission 0000 only.
+The adapter also reads per-actor `planting_bomb` and `extracting` states. Compact traces include ARTIFIC, FRANCOT, CAMION, and every mission objective with completion and interaction flags. These signals support policies for bomb objectives and extraction; the included Commandos policy still covers mission 0000 only.
 
 ## Included examples
 
