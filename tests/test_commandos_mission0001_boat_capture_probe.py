@@ -1,0 +1,128 @@
+from __future__ import annotations
+
+import importlib.util
+import unittest
+from pathlib import Path
+
+
+POLICY_PATH = Path(__file__).parents[1] / "examples" / "commandos-mission0001-boat-capture-probe.py"
+SPEC = importlib.util.spec_from_file_location("commandos_boat_capture_probe", POLICY_PATH)
+POLICY = importlib.util.module_from_spec(SPEC)
+assert SPEC is not None and SPEC.loader is not None
+SPEC.loader.exec_module(POLICY)
+
+
+class BoatCaptureProbeTests(unittest.TestCase):
+    def test_selects_lanchero_before_boarding_balsa(self):
+        lanchero = {"token": "LANCHERO", "index": 13, "x": 248.3, "y": 2141.1, "z": 0, "boarded_vehicle": -1}
+        balsa = {"token": "BALSA", "index": 14, "x": 248.3, "y": 2141.1, "z": 0, "vehicle": True,
+                 "dead": False, "vehicle_driver": -1}
+        conduc = {"token": "CONDUC", "index": 16, "x": 266.5, "y": 2164.7, "z": 0, "dead": False,
+                  "boarded_vehicle": -1}
+        camion = {"token": "CAMION", "index": 3, "x": 754, "y": 692, "z": 0, "vehicle": True,
+                  "dead": False, "vehicle_driver": -1}
+        observation = {"screen": 6, "mission": 1, "selected": 11,
+                       "map_size": {"width": 1828, "height": 1490},
+                       "actors": [lanchero, balsa, conduc, camion]}
+
+        result = POLICY.decide(observation, {})
+
+        self.assertEqual(result["action"], {"type": "select_actor", "actor": 13})
+
+    def test_sends_board_key_only_after_selection_and_debounces_repeat(self):
+        actor = {"index": 13}
+        memory = {}
+        self.assertEqual(POLICY._key({"selected": 11}, actor, memory, "board"),
+                         {"type": "select_actor", "actor": 13})
+        self.assertEqual(POLICY._key({"selected": 13}, actor, memory, "board"),
+                         {"type": "key", "key": "x"})
+        self.assertIsNone(POLICY._key({"selected": 13}, actor, memory, "board"))
+
+    def test_dynamic_truck_position_does_not_spam_move_orders(self):
+        actor = {"index": 13, "x": 240, "y": 2140, "z": 0, "moving": False}
+        memory = {}
+        observation = {"selected": 13}
+        target1 = {"x": 750, "y": 690, "z": 0}
+        target2 = {"x": 760, "y": 695, "z": 0}
+
+        first = POLICY._move(observation, actor, target1, memory, "balsa-to-camion")
+        second = POLICY._move(observation, actor, target2, memory, "balsa-to-camion")
+
+        self.assertEqual(first["type"], "move_to")
+        self.assertIsNone(second)
+
+    def test_clears_balsa_away_before_attempting_truck_boarding(self):
+        lanchero = {"token": "LANCHERO", "index": 13, "x": 754, "y": 690.7,
+                    "z": 0, "boarded_vehicle": 14}
+        balsa = {"token": "BALSA", "index": 14, "x": 754, "y": 690.7,
+                 "z": 0, "vehicle": True, "dead": False, "vehicle_driver": 13}
+        conduc = {"token": "CONDUC", "index": 16, "x": 754, "y": 714.7,
+                  "z": 0, "dead": False, "boarded_vehicle": -1, "moving": False}
+        camion = {"token": "CAMION", "index": 3, "x": 754, "y": 692,
+                  "z": 0, "vehicle": True, "dead": False, "vehicle_driver": -1}
+        observation = {"screen": 6, "mission": 1, "selected": 11,
+                       "map_size": {"width": 1828, "height": 1490},
+                       "actors": [lanchero, balsa, conduc, camion]}
+        memory = {"conduc_ferried": True, "landing_reached": True,
+                  "route_complete": True}
+
+        result = POLICY.decide(observation, memory)
+
+        self.assertEqual(result["action"], {"type": "select_actor", "actor": 13})
+
+        observation["selected"] = 13
+        result = POLICY.decide(observation, memory)
+        self.assertEqual(result["action"]["type"], "move_to")
+        self.assertEqual(result["summary"], "BALSA clearing the CAMION interaction radius")
+
+        lanchero["x"], lanchero["y"] = 248.3, 2141.1
+        result = POLICY.decide(observation, memory)
+        self.assertEqual(result["action"], {"type": "select_actor", "actor": 16})
+
+        observation["selected"] = 16
+        result = POLICY.decide(observation, memory)
+        self.assertEqual(result["action"], {"type": "key", "key": "x"})
+
+    def test_starts_boat_sequence_before_truck_enters_map(self):
+        actors = [
+            {"token": "LANCHERO", "index": 13, "x": 248, "y": 2141, "z": 0,
+             "boarded_vehicle": -1},
+            {"token": "BALSA", "index": 14, "x": 248, "y": 2141, "z": 0,
+             "vehicle": True, "dead": False, "vehicle_driver": -1},
+            {"token": "CONDUC", "index": 16, "x": 266, "y": 2164, "z": 0,
+             "dead": False, "boarded_vehicle": -1},
+            {"token": "CAMION", "index": 3, "x": 2050, "y": 1950, "z": 0,
+             "vehicle": True, "dead": False, "vehicle_driver": -1},
+        ]
+        observation = {"screen": 6, "mission": 1, "selected": 11,
+                       "map_size": {"width": 1828, "height": 1490}, "actors": actors}
+
+        result = POLICY.decide(observation, {})
+
+        self.assertEqual(result["action"], {"type": "select_actor", "actor": 13})
+
+    def test_waits_before_boarding_if_truck_is_still_outside_map(self):
+        actors = [
+            {"token": "LANCHERO", "index": 13, "x": 248, "y": 2141, "z": 0,
+             "boarded_vehicle": 14, "moving": False},
+            {"token": "BALSA", "index": 14, "x": 248, "y": 2141, "z": 0,
+             "vehicle": True, "dead": False, "vehicle_driver": 13},
+            {"token": "CONDUC", "index": 16, "x": 1155, "y": 1128, "z": 0,
+             "dead": False, "boarded_vehicle": -1, "moving": False},
+            {"token": "CAMION", "index": 3, "x": 2050, "y": 1950, "z": 0,
+             "vehicle": True, "dead": False, "vehicle_driver": -1},
+        ]
+        observation = {"screen": 6, "mission": 1, "selected": 16,
+                       "map_size": [1828, 1490], "actors": actors}
+        memory = {"conduc_ferried": True, "landing_reached": True,
+                  "route_complete": True}
+
+        result = POLICY.decide(observation, memory)
+
+        self.assertIsNone(result["action"])
+        self.assertEqual(result["summary"], "waiting for CAMION to enter loaded map bounds")
+
+
+if __name__ == "__main__":
+    unittest.main()
+
