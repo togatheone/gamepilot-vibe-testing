@@ -187,15 +187,22 @@ def _safe_move(observation: dict, actor: dict,
         memory["safe_move"] = request
         if observation.get("selected") != actor["index"]:
             return {"type": "select_actor", "actor": actor["index"]}
+        request["probe_sent"] = True
         return {"type": "probe_paths", "actor": actor["index"], "targets": candidates}
 
     probes = _probe_batch(observation, actor, request["candidates"], request["after"])
     if probes is None:
+        if (observation.get("selected") == actor["index"] and
+                not request.get("probe_sent")):
+            request["probe_sent"] = True
+            return {"type": "probe_paths", "actor": actor["index"],
+                    "targets": request["candidates"]}
         if time.monotonic() - request.get("requested_at", 0.0) > 12.0:
             request["after"] = current_max
             request["requested_at"] = time.monotonic()
             if observation.get("selected") != actor["index"]:
                 return {"type": "select_actor", "actor": actor["index"]}
+            request["probe_sent"] = True
             return {"type": "probe_paths", "actor": actor["index"],
                     "targets": request["candidates"]}
         return None
@@ -203,6 +210,7 @@ def _safe_move(observation: dict, actor: dict,
     if not reachable:
         request["after"] = max((item.get("sequence", -1) for item in probes), default=request["after"])
         request["requested_at"] = time.monotonic()
+        request["probe_sent"] = False
         return None
     hostiles = [item for item in observation.get("actors", [])
                 if item.get("hostile") and not item.get("dead")]
@@ -344,4 +352,3 @@ def decide(observation: dict, memory: dict) -> dict:
             return {"action": action, "summary": "BALSA carrying the squad to the authored extraction point", "memory": memory}
 
     return {"action": None, "summary": "waiting for the extraction triggers to finish", "memory": memory}
-
