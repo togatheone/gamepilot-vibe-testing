@@ -13,14 +13,19 @@ MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 
 
-def state_text(*, planting_bomb: bool, extracting: bool, include_new_fields: bool = True) -> str:
+def state_text(*, planting_bomb: bool, extracting: bool, include_new_fields: bool = True,
+               token: str = "ARTIFIC", index: int = 0,
+               position: tuple[float, float, float] = (100, 200, 0),
+               seat0_entry: tuple[float, float, float] | None = None) -> str:
     actor_fields = [
-        "actor", "0", "ARTIFIC", "100", "200", "0", "90", "1", "0", "0",
+        "actor", str(index), token, *(str(value) for value in position), "90", "1", "0", "0",
         "1", "0", "0", "0", "foot", "0", "0", "0", "0", "0", "0",
         "0", "0", "0", "0", "0", "0", "-1", "", "-1", "-1", "-1", "0",
     ]
     if include_new_fields:
         actor_fields.extend(["1" if planting_bomb else "0", "1" if extracting else "0"])
+    if seat0_entry is not None:
+        actor_fields.extend(["37.5", "1", *(str(value) for value in seat0_entry)])
     return "\n".join([
         "version|3", "frame|123", "screen|6", "mission|1", "paused|0",
         "complete|0", "failed|0", "selected|0", "camera|100|200|1",
@@ -80,6 +85,34 @@ class CommandosAdapterTelemetryTests(unittest.TestCase):
         actor = observation["actors"][0]
         self.assertFalse(actor["planting_bomb"])
         self.assertFalse(actor["extracting"])
+        self.assertEqual(actor["vehicle_angle"], 0.0)
+        self.assertIsNone(actor["seat0_entry"])
+
+    def test_reads_vehicle_driver_seat_entry(self) -> None:
+        observation = self.observe_text(state_text(
+            planting_bomb=False, extracting=False, token="CAMION",
+            seat0_entry=(1200.0, 1250.0, 4.0)))
+        actor = observation["actors"][0]
+        self.assertEqual(actor["vehicle_angle"], 37.5)
+        self.assertTrue(actor["seat0_available"])
+        self.assertEqual(actor["seat0_entry"], [1200.0, 1250.0, 4.0])
+
+    def test_trace_reports_distance_to_camion_driver_entry(self) -> None:
+        header_and_truck = state_text(
+            planting_bomb=False, extracting=False, token="CAMION", index=0,
+            position=(1220, 1210, 4), seat0_entry=(1200, 1250, 4)).splitlines()
+        driver_record = state_text(
+            planting_bomb=False, extracting=False, token="CONDUC", index=1,
+            position=(1190, 1230, 4)).splitlines()[15]
+        lines = header_and_truck[:15] + [header_and_truck[15], driver_record]
+        lines[14] = "actors|2"
+        lines += header_and_truck[16:]
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            (directory / "state.txt").write_text("\n".join(lines), encoding="utf-8")
+            instance = MODULE.CommandosAdapter(directory, max_state_age_seconds=2)
+            trace = instance.trace(instance.observe())
+        self.assertEqual(trace["truck_driver_entry_distance"], 16.3)
 
     def test_menu_state_with_empty_mission_is_valid(self) -> None:
         text = state_text(planting_bomb=False, extracting=False)
