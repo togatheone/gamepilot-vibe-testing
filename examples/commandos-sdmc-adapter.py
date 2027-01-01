@@ -89,6 +89,8 @@ class CommandosAdapter:
                     "boarded_seat": int(fields[30]) if len(fields) > 30 else -1,
                     "vehicle_driver": int(fields[31]) if len(fields) > 31 else -1,
                     "vehicle_passenger_count": int(fields[32]) if len(fields) > 32 else 0,
+                    "planting_bomb": len(fields) > 33 and fields[33] == "1",
+                    "extracting": len(fields) > 34 and fields[34] == "1",
                     "weapons": [], "ammo": {}, "current_weapon": "",
                 })
             elif kind == "weapon":
@@ -156,7 +158,8 @@ class CommandosAdapter:
 
     def trace(self, observation: dict) -> dict:
         """Return coarse mission facts for compact policy-run diagnostics."""
-        tracked = ("LANCHERO", "CONDUC", "COMANDO", "BARRIL1", "BALSA")
+        tracked = ("LANCHERO", "CONDUC", "COMANDO", "ARTIFIC", "FRANCOT",
+                   "BARRIL1", "BALSA", "CAMION")
         actors = {actor["token"].upper(): actor
                   for actor in observation.get("actors", [])
                   if actor["token"].upper() in tracked}
@@ -196,6 +199,8 @@ class CommandosAdapter:
                 "vehicle_driver": actor["vehicle_driver"],
                 "vehicle_passenger_count": actor["vehicle_passenger_count"],
                 "carrying": actor["barrel_carried"],
+                "planting_bomb": actor["planting_bomb"],
+                "extracting": actor["extracting"],
                 "moving": actor["moving"],
                 "crawling": actor["crawling"],
                 "position": [round(actor["x"], 1), round(actor["y"], 1),
@@ -477,3 +482,4 @@ def decide(observation, memory):
     if observation.get("failed"):
         return {"done": "failure", "summary": "mission failed", "memory": memory}
     return {"action": None, "summary": f"screen {observation.get('screen')} mission {observation.get('mission')}", "memory": memory}
+
