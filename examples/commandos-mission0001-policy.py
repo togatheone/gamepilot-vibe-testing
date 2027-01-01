@@ -23,7 +23,10 @@ _adapter_module = importlib.util.module_from_spec(_adapter_spec)
 _adapter_spec.loader.exec_module(_adapter_module)
 
 
-INTERCEPT = (1155.0, 1152.0, 0.0)
+# The initial landing point near (1155, 1152) produced no reachable foot
+# routes in Ruzu. Telemetry from mission 0001 found all nine truck approaches
+# reachable after the raft carried CONDUC to this farther north-bank point.
+INTERCEPT = (1190.8, 1226.2, 0.0)
 SOUTH_BANK = (248.321, 2141.08, 0.0)
 EXIT_POINT = (1863.0, 1193.0, 0.0)
 BOARD_DISTANCE = 115.0
@@ -251,6 +254,11 @@ def decide(observation: dict, memory: dict) -> dict:
     if missing:
         return {"action": None, "summary": "waiting for mission actors: " + ", ".join(missing),
                 "memory": memory}
+    dead_required = [token for token in required if actors[token].get("dead")]
+    if dead_required:
+        return {"done": "failure",
+                "summary": "mission failed: required actor down: " + ", ".join(dead_required),
+                "memory": memory}
 
     lanchero, balsa = actors["LANCHERO"], actors["BALSA"]
     conduc, camion, artific = actors["CONDUC"], actors["CAMION"], actors["ARTIFIC"]
@@ -258,6 +266,13 @@ def decide(observation: dict, memory: dict) -> dict:
                     if item["token"].upper() == "DEPOSITO"), None)
     if deposit is None:
         return {"action": None, "summary": "waiting for DEPOSITO objective telemetry", "memory": memory}
+
+    # A stopped/restarted GamePilot process may not have a checkpoint. Infer
+    # this completed ferry leg from the two distinct bank positions.
+    if (not memory.get("conduc_ferried") and not _boarded(conduc, balsa) and
+            _distance(conduc, SOUTH_BANK) > 900.0 and
+            _distance(conduc, INTERCEPT) <= 250.0):
+        memory["conduc_ferried"] = True
 
     # Capture the truck at the authored CAMION patrol waypoint. The boat and
     # CONDUC approach independently, matching the route validated by the port.
@@ -295,6 +310,13 @@ def decide(observation: dict, memory: dict) -> dict:
             memory["conduc_ferry_phase"] = "disembarking"
             action = _key(observation, conduc, "x", "leave-balsa-conduc", memory)
             return {"action": action, "summary": "CONDUC disembarking near the truck route", "memory": memory}
+        if memory.get("conduc_ferried"):
+            if _distance(conduc, INTERCEPT) <= 45.0:
+                memory["conduc_approach_done"] = True
+            elif not memory.get("conduc_approach_done") and not conduc.get("moving"):
+                action = _move(observation, conduc, INTERCEPT,
+                               "conduc-to-route-approach", memory, tolerance=45.0)
+                return {"action": action, "summary": "CONDUC moving to the validated north-bank route point", "memory": memory}
         if _distance(conduc, camion) <= BOARD_DISTANCE and conduc.get("moving"):
             return {"action": None, "summary": "CONDUC finishing approach to CAMION", "memory": memory}
         if _distance(conduc, camion) <= BOARD_DISTANCE:
