@@ -18,4 +18,3 @@ gamepilot = "gamepilot.cli:main"
 
 [tool.setuptools]
 packages = ["gamepilot"]
-

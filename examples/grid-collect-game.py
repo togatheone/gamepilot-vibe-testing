@@ -107,4 +107,3 @@ def decide(observation, memory):
     label = "moving to exit" if observation["has_key"] else "moving to key"
     return {"action": {"type": "move", "dx": dx, "dy": dy},
             "summary": label, "memory": memory}
-

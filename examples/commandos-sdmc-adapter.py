@@ -477,4 +477,3 @@ def decide(observation, memory):
     if observation.get("failed"):
         return {"done": "failure", "summary": "mission failed", "memory": memory}
     return {"action": None, "summary": f"screen {observation.get('screen')} mission {observation.get('mission')}", "memory": memory}
-

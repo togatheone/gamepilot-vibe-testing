@@ -30,4 +30,3 @@ def decide(observation, memory):
         "summary": f"position {observation['position']} / {observation['goal']}",
         "memory": memory,
     }
-

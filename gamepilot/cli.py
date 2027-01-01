@@ -174,4 +174,3 @@ def decide(observation: dict, memory: dict) -> dict:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

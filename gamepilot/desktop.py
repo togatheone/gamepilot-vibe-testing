@@ -55,4 +55,3 @@ class DesktopAdapter:
             time.sleep(max(0, float(action.get("seconds", 0))))
         else:
             raise ValueError(f"Unsupported action: {kind}")
-

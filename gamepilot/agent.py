@@ -127,4 +127,3 @@ def run_policy(adapter: StructuredAdapter, decide: Policy, *, max_steps: int = 1
     elapsed = round((time.monotonic() - started) * 1000)
     record({"t_ms": elapsed, "event": "run_ended", "result": "failure", "reason": "step_budget", "steps": max_steps, "actions": action_count})
     return {"result": "failure", "reason": "step_budget", "steps": max_steps, "actions": action_count}
-

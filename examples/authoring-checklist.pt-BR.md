@@ -42,4 +42,3 @@ Não envie todos os frames, imagens repetidas ou o JSONL inteiro de sondagens. O
 Cole abaixo o contrato do adapter, o estado inicial e o critério de sucesso. Depois de cada tentativa, passe o resumo compacto do GamePilot.
 
 `play` termina quando alcança `--max-seconds` ou `--max-steps`, o que vier primeiro. O teto padrão de decisões é 100.000; reduza com `--max-steps` se quiser limitar uma execução curta. Um checkpoint preserva a memória da policy, não o estado do jogo: mantenha a partida pausada entre processos ou confirme que o emulador não avançou.
-

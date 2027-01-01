@@ -1911,4 +1911,3 @@ def decide(observation, memory):
     memory["phase"] = phase
     return {"action": action, "summary": summary, "memory": memory}
 
-

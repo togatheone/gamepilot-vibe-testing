@@ -293,4 +293,3 @@ def summarize_run(path: str | Path, limit: int = 20) -> dict[str, Any]:
         "step_count": sum(event.get("event") == "agent_step" for event in events),
         "actions": sorted(action_groups.values(), key=lambda group: (group["last_t_ms"] or 0), reverse=True)[:max(1, limit)],
     }
-

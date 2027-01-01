@@ -63,4 +63,3 @@ The grid example completes in 13 steps. It demonstrates the policy contract in a
 ## Limits
 
 The visual adapter uses local image matching and desktop input. Plugin mode depends on the game-specific adapter and interfaces. Commandos has been validated with the native port bridge; this package has not yet been validated against a second external game.
-
