@@ -26,7 +26,9 @@ def state_text(*, planting_bomb: bool, extracting: bool, include_new_fields: boo
         "complete|0", "failed|0", "selected|0", "camera|100|200|1",
         "viewport|1280|720", "map_size|4096|4096", "title_selection|0",
         "mission_selection|1", "in_game_menu|0", "actors|1",
-        "|".join(actor_fields), "objectives|0", "message|PLACING TIME BOMB", "",
+        "|".join(actor_fields), "objectives|1",
+        "objective|DEPOSITO|1230|1184|0|1|1|1|0|0",
+        "message|PLACING TIME BOMB", "",
     ])
 
 
@@ -55,6 +57,21 @@ class CommandosAdapterTelemetryTests(unittest.TestCase):
             trace = instance.trace(instance.observe())
         self.assertFalse(trace["actors"]["ARTIFIC"]["planting_bomb"])
         self.assertTrue(trace["actors"]["ARTIFIC"]["extracting"])
+
+    def test_trace_summarizes_all_mission_objectives(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            (directory / "state.txt").write_text(
+                state_text(planting_bomb=True, extracting=False), encoding="utf-8")
+            adapter = MODULE.CommandosAdapter(directory, max_state_age_seconds=2)
+            trace = adapter.trace(adapter.observe())
+        self.assertEqual(trace["objectives"]["DEPOSITO"], {
+            "completed": False,
+            "explosive_action": True,
+            "requires_bomb": True,
+            "target_resolved": True,
+            "position": [1230.0, 1184.0, 0.0],
+        })
 
     def test_old_bridge_state_defaults_new_flags_to_false(self) -> None:
         observation = self.observe_text(state_text(
