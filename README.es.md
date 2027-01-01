@@ -52,7 +52,7 @@ Al pedir ayuda a una IA, comparte el contrato del adaptador, el código relevant
 
 El adaptador también lee los estados `planting_bomb` y `extracting` de cada actor. Los traces compactos incluyen ARTIFIC, FRANCOT, CAMION y todos los objetivos de la misión con sus estados de finalización e interacción. Estas señales permiten crear policies para objetivos con explosivos y extracción; la policy de Commandos incluida todavía cubre solo la misión 0000.
 
-`examples/commandos-mission0001-policy.py` es la primera policy experimental para la misión 0001. Usa waypoints authored para interceptar el CAMION, consulta rutas cercanas del navmesh para reducir la exposición a enemigos, transporta a ARTIFIC hasta DEPOSITO, coloca la bomba y planifica la extracción con entradas SDL normales. Veinticuatro pruebas unitarias cubren transiciones principales, incluida la telemetría duplicada de vehículos, la recuperación tras reinicio, la espera a que termine el movimiento y la detección de fallos fatales. En ejecuciones reales en Ruzu, CONDUC cruzó el río, pero el navmesh no encontró una ruta alcanzable hasta el camión desde el punto de desembarque y las patrullas lo mataron. La policy ahora termina con fallo cuando muere un personaje necesario; la misión completa aún no se ha validado.
+`examples/commandos-mission0001-policy.py` es la primera policy experimental para la misión 0001. Usa waypoints authored para interceptar el CAMION, consulta rutas cercanas del navmesh para reducir la exposición a enemigos, transporta a ARTIFIC hasta DEPOSITO, coloca la bomba y planifica la extracción con entradas SDL normales. La suite local tiene 30 pruebas para las dos policies de la misión 0001 y cubre transiciones, telemetría de vehículos, recuperación tras reinicio y detección de fallos fatales. `commandos-mission0001-boat-capture-probe.py` prueba por separado el rendezvous BALSA–CAMION usando el punto de desembarque y el waypoint a pie observados en el port. En las pruebas recientes en Ruzu, CONDUC cruzó el río, pero llegó después de que el camión pasara; las patrullas lo mataron. GamePilot todavía no ha completado la misión 0001.
 
 ## Ejemplos incluidos
 
@@ -60,6 +60,7 @@ El adaptador también lee los estados `planting_bomb` y `extracting` de cada act
 - `grid-collect-game.py`: juego pequeño autocontenido con llave y salida.
 - `commandos-mission0000-policy.py` y `commandos-sdmc-adapter.py`: integración de referencia para un port específico.
 - `commandos-mission0001-policy.py`: estrategia experimental, aún sin validar en una partida completa en el emulador.
+- `commandos-mission0001-boat-capture-probe.py`: probe experimental para interceptar BALSA–CAMION; la prueba en vivo todavía falla.
 - `template.json`: plan visual inicial.
 - `authoring-checklist.pt-BR.md`: lista de comprobación para crear policies.
 
