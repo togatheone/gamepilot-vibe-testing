@@ -52,11 +52,14 @@ Al pedir ayuda a una IA, comparte el contrato del adaptador, el código relevant
 
 El adaptador también lee los estados `planting_bomb` y `extracting` de cada actor. Los traces compactos incluyen ARTIFIC, FRANCOT, CAMION y todos los objetivos de la misión con sus estados de finalización e interacción. Estas señales permiten crear policies para objetivos con explosivos y extracción; la policy de Commandos incluida todavía cubre solo la misión 0000.
 
+`examples/commandos-mission0001-policy.py` es la primera policy experimental para la misión 0001. Usa waypoints authored para interceptar el CAMION, transportar a ARTIFIC hasta DEPOSITO, colocar la bomba y planificar la extracción con entradas SDL normales. Las pruebas unitarias cubren las transiciones principales; aún falta una ejecución completa contra enemigos activos en Ruzu.
+
 ## Ejemplos incluidos
 
 - `plugin-demo.py`: contrato mínimo de una policy local.
 - `grid-collect-game.py`: juego pequeño autocontenido con llave y salida.
 - `commandos-mission0000-policy.py` y `commandos-sdmc-adapter.py`: integración de referencia para un port específico.
+- `commandos-mission0001-policy.py`: estrategia experimental, aún sin validar en una partida completa en el emulador.
 - `template.json`: plan visual inicial.
 - `authoring-checklist.pt-BR.md`: lista de comprobación para crear policies.
 
