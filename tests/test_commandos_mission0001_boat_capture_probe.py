@@ -122,6 +122,64 @@ class BoatCaptureProbeTests(unittest.TestCase):
         self.assertIsNone(result["action"])
         self.assertEqual(result["summary"], "waiting for CAMION to enter loaded map bounds")
 
+    def test_approaches_driver_seat_entry_instead_of_waiting_at_stale_waypoint(self):
+        actors = [
+            {"token": "LANCHERO", "index": 13, "x": 248, "y": 2141, "z": 0,
+             "boarded_vehicle": 14, "moving": False},
+            {"token": "BALSA", "index": 14, "x": 248, "y": 2141, "z": 0,
+             "vehicle": True, "dead": False, "vehicle_driver": 13},
+            {"token": "CONDUC", "index": 16, "x": 1154, "y": 1127, "z": 0,
+             "dead": False, "boarded_vehicle": -1, "moving": False},
+            {"token": "CAMION", "index": 3, "x": 889, "y": 908, "z": 0,
+             "vehicle": True, "dead": False, "vehicle_driver": -1,
+             "seat0_entry": [925, 879.1, 0]},
+        ]
+        observation = {"screen": 6, "mission": 1, "selected": 16,
+                       "map_size": {"width": 1828, "height": 1490}, "actors": actors}
+        memory = {"conduc_ferried": True, "landing_reached": True,
+                  "route_complete": True}
+
+        result = POLICY.decide(observation, memory)
+
+        self.assertEqual(result["action"], {"type": "move_to", "actor": 16,
+                                             "x": 925, "y": 879.1, "z": 0})
+        self.assertIn("driver seat", result["summary"])
+
+    def test_retargets_moving_conduc_when_camion_seat_moves(self):
+        actor = {"index": 16, "x": 900, "y": 900, "z": 0, "moving": True}
+        memory = {"move_order": {"tag": "conduc-intercept-camion", "actor": 16,
+                                 "target": {"x": 900, "y": 900, "z": 0}},
+                  "move_order_at": POLICY.time.monotonic() - POLICY.MOVE_REISSUE_SECONDS - 1}
+
+        result = POLICY._move({"selected": 16}, actor,
+                              {"x": 1100, "y": 900, "z": 0}, memory,
+                              "conduc-intercept-camion", 82,
+                              retarget_while_moving=True)
+
+        self.assertEqual(result, {"type": "move_to", "actor": 16,
+                                  "x": 1100, "y": 900, "z": 0})
+
+    def test_boards_only_inside_driver_seat_radius(self):
+        actors = [
+            {"token": "LANCHERO", "index": 13, "x": 248, "y": 2141, "z": 0,
+             "boarded_vehicle": 14, "moving": False},
+            {"token": "BALSA", "index": 14, "x": 248, "y": 2141, "z": 0,
+             "vehicle": True, "dead": False, "vehicle_driver": 13},
+            {"token": "CONDUC", "index": 16, "x": 1200, "y": 1250, "z": 0,
+             "dead": False, "boarded_vehicle": -1, "moving": False},
+            {"token": "CAMION", "index": 3, "x": 1229, "y": 1202, "z": 0,
+             "vehicle": True, "dead": False, "vehicle_driver": -1,
+             "seat0_entry": [1200, 1250, 0]},
+        ]
+        observation = {"screen": 6, "mission": 1, "selected": 16,
+                       "map_size": {"width": 1828, "height": 1490}, "actors": actors}
+        memory = {"conduc_ferried": True, "landing_reached": True,
+                  "route_complete": True}
+
+        result = POLICY.decide(observation, memory)
+
+        self.assertEqual(result["action"], {"type": "key", "key": "x"})
+
 
 if __name__ == "__main__":
     unittest.main()
