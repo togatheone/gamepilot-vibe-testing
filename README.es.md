@@ -50,6 +50,8 @@ Al pedir ayuda a una IA, comparte el contrato del adaptador, el código relevant
 
 `examples/commandos-mission0000-policy.py` usa `examples/commandos-sdmc-adapter.py` con un bridge opt-in de telemetría e input SDL. Una ejecución registrada completó el objetivo de radio de la misión 0000, detonó BARRIL1 y mantuvo vivo a COMANDO con 10 HP tras 1.806 pasos y 117 acciones. La policy y el adaptador son ejemplos y requieren el bridge del port nativo, que no está incluido aquí.
 
+El adaptador también lee los estados `planting_bomb` y `extracting` de cada actor, y los traces compactos incluyen ARTIFIC, FRANCOT y CAMION. Estas señales permiten crear policies para objetivos con explosivos y extracción; la policy de Commandos incluida todavía cubre solo la misión 0000.
+
 ## Ejemplos incluidos
 
 - `plugin-demo.py`: contrato mínimo de una policy local.
@@ -63,3 +65,4 @@ El ejemplo de cuadrícula termina en 13 pasos. Demuestra el contrato de policy e
 ## Límites
 
 El adaptador visual usa comparación local de imágenes e input de escritorio. El modo plugin depende del adaptador y las interfaces específicas del juego. Commandos se validó con el bridge del port nativo; este paquete todavía no se ha validado con un segundo juego externo.
+
