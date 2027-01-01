@@ -96,6 +96,123 @@ def _drive_vehicle(actor: dict, vehicle: dict, point: tuple[float, float, float]
     return vehicle.get("vehicle_driver") == actor["index"]
 
 
+def _stand_candidates(center: tuple[float, float, float], radius: float) -> list[list[float]]:
+    candidates = [[center[0], center[1], center[2]]]
+    for step in range(8):
+        angle = step * math.tau / 8.0
+        candidates.append([center[0] + math.cos(angle) * radius,
+                           center[1] + math.sin(angle) * radius,
+                           center[2]])
+    return candidates
+
+
+def _same_target(a: list[float], b: list[float], tolerance: float = 1.5) -> bool:
+    return len(a) == len(b) and all(abs(float(a[i]) - float(b[i])) <= tolerance
+                                    for i in range(3))
+
+
+def _probe_batch(observation: dict, actor: dict, candidates: list[list[float]],
+                 after_sequence: int) -> list[dict] | None:
+    probes = observation.get("path_probes", [])
+    if len(probes) != len(candidates):
+        return None
+    ordered = sorted(probes, key=lambda item: item.get("candidate_index", -1))
+    if [item.get("candidate_index") for item in ordered] != list(range(len(candidates))):
+        return None
+    sequence = ordered[0].get("sequence", -1)
+    origin = ordered[0].get("origin")
+    if sequence <= after_sequence or origin is None:
+        return None
+    for index, probe in enumerate(ordered):
+        if (probe.get("actor") != actor["index"] or
+                probe.get("sequence") != sequence or
+                not _same_target(probe.get("target", []), candidates[index]) or
+                probe.get("origin") is None or
+                _distance({"x": probe["origin"][0], "y": probe["origin"][1],
+                           "z": probe["origin"][2]},
+                          {"x": origin[0], "y": origin[1], "z": origin[2]}) > 2.0):
+            return None
+    return ordered
+
+
+def _route_safety_score(probe: dict, hostiles: list[dict]) -> float:
+    route = [probe.get("origin", [])] + probe.get("route", [])
+    length = float(probe.get("length", 0.0))
+    if len(route) < 2 or not hostiles:
+        return -length * 0.05
+    minimum_clearance = float("inf")
+    exposed_samples = 0
+    for start, end in zip(route, route[1:]):
+        segment_length = _distance(
+            {"x": start[0], "y": start[1], "z": start[2]},
+            {"x": end[0], "y": end[1], "z": end[2]})
+        samples = max(1, int(math.ceil(segment_length / 64.0)))
+        for sample in range(1, samples + 1):
+            fraction = sample / samples
+            point = {"x": start[0] + (end[0] - start[0]) * fraction,
+                     "y": start[1] + (end[1] - start[1]) * fraction,
+                     "z": start[2] + (end[2] - start[2]) * fraction}
+            at_risk = False
+            for hostile in hostiles:
+                clearance = _distance(point, hostile)
+                minimum_clearance = min(minimum_clearance, clearance)
+                radius = 420.0 if hostile.get("alerted") or hostile.get("attacking") else 220.0
+                if clearance < radius:
+                    at_risk = True
+            exposed_samples += int(at_risk)
+    if minimum_clearance == float("inf"):
+        minimum_clearance = 0.0
+    return minimum_clearance - exposed_samples * 500.0 - length * 0.05
+
+
+def _safe_move(observation: dict, actor: dict,
+               center: tuple[float, float, float], tag: str, memory: dict,
+               radius: float = 75.0) -> dict | None:
+    """Probe nearby foot targets and move to the reachable route with least threat exposure."""
+    if actor.get("dead") or actor.get("extracted") or actor.get("boarded"):
+        return None
+    if _distance(actor, center) <= BOARD_DISTANCE:
+        memory.pop("safe_move", None)
+        return None
+    candidates = _stand_candidates(center, radius)
+    request = memory.get("safe_move")
+    current_max = max((probe.get("sequence", -1)
+                       for probe in observation.get("path_probes", [])), default=-1)
+    if (not isinstance(request, dict) or request.get("tag") != tag or
+            request.get("actor") != actor["index"] or
+            not _same_target(request.get("center", []), list(center))):
+        request = {"tag": tag, "actor": actor["index"], "center": list(center),
+                   "candidates": candidates, "after": current_max,
+                   "requested_at": time.monotonic()}
+        memory["safe_move"] = request
+        if observation.get("selected") != actor["index"]:
+            return {"type": "select_actor", "actor": actor["index"]}
+        return {"type": "probe_paths", "actor": actor["index"], "targets": candidates}
+
+    probes = _probe_batch(observation, actor, request["candidates"], request["after"])
+    if probes is None:
+        if time.monotonic() - request.get("requested_at", 0.0) > 12.0:
+            request["after"] = current_max
+            request["requested_at"] = time.monotonic()
+            if observation.get("selected") != actor["index"]:
+                return {"type": "select_actor", "actor": actor["index"]}
+            return {"type": "probe_paths", "actor": actor["index"],
+                    "targets": request["candidates"]}
+        return None
+    reachable = [probe for probe in probes if probe.get("reachable")]
+    if not reachable:
+        request["after"] = max((item.get("sequence", -1) for item in probes), default=request["after"])
+        request["requested_at"] = time.monotonic()
+        return None
+    hostiles = [item for item in observation.get("actors", [])
+                if item.get("hostile") and not item.get("dead")]
+    best = max(reachable, key=lambda probe: _route_safety_score(probe, hostiles))
+    memory.pop("safe_move", None)
+    target = best["target"]
+    return _move(observation, actor, (target[0], target[1], target[2]), tag, memory,
+                 tolerance=BOARD_DISTANCE)
+
+
 def decide(observation: dict, memory: dict) -> dict:
     if observation.get("complete"):
         return {"done": "success", "summary": "mission 0001 complete", "memory": memory}
@@ -135,8 +252,9 @@ def decide(observation: dict, memory: dict) -> dict:
             action = _move(observation, lanchero, INTERCEPT, "boat-to-intercept", memory)
             return {"action": action, "summary": "BALSA moving to the authored truck intercept", "memory": memory}
         if _distance(conduc, INTERCEPT) > BOARD_DISTANCE and not conduc.get("moving"):
-            action = _move(observation, conduc, INTERCEPT, "conduc-to-intercept", memory)
-            return {"action": action, "summary": "CONDUC approaching CAMION patrol route", "memory": memory}
+            action = _safe_move(observation, conduc, INTERCEPT,
+                                "conduc-to-intercept", memory, radius=70.0)
+            return {"action": action, "summary": "CONDUC probing a safer approach to CAMION", "memory": memory}
         if _distance(conduc, camion) <= BOARD_DISTANCE:
             action = _key(observation, conduc, "x", "capture-camion", memory)
             return {"action": action, "summary": "CONDUC boarding CAMION", "memory": memory}
@@ -185,10 +303,10 @@ def decide(observation: dict, memory: dict) -> dict:
     # southern bank and carries them to the same exit.
     if not _boarded(artific, camion) and not artific.get("extracted"):
         if _distance(artific, camion) > BOARD_DISTANCE and not artific.get("moving"):
-            action = _move(observation, artific,
-                           (camion["x"], camion["y"], camion["z"]),
-                           "artific-to-camion", memory, BOARD_DISTANCE)
-            return {"action": action, "summary": "ARTIFIC escaping to captured CAMION", "memory": memory}
+            action = _safe_move(observation, artific,
+                                (camion["x"], camion["y"], camion["z"]),
+                                "artific-to-camion", memory, radius=70.0)
+            return {"action": action, "summary": "ARTIFIC probing a safer escape to CAMION", "memory": memory}
         action = _key(observation, artific, "x", "board-artific-camion", memory)
         return {"action": action, "summary": "ARTIFIC boarding captured CAMION", "memory": memory}
 
