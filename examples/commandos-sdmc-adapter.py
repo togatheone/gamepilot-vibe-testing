@@ -163,13 +163,23 @@ class CommandosAdapter:
         actors = {actor["token"].upper(): actor
                   for actor in observation.get("actors", [])
                   if actor["token"].upper() in tracked}
+        objectives = {
+            item["token"].upper(): {
+                "completed": item["completed"],
+                "explosive_action": item["explosive_action"],
+                "requires_bomb": item["requires_bomb"],
+                "target_resolved": item["target_resolved"],
+                "position": [round(item["x"], 1), round(item["y"], 1),
+                             round(item["z"], 1)],
+            }
+            for item in observation.get("objectives", [])
+        }
         trace = {
             "screen": observation.get("screen_name"),
             "complete": observation.get("complete", False),
             "failed": observation.get("failed", False),
-            "radio_complete": next((item["completed"]
-                                     for item in observation.get("objectives", [])
-                                     if item["token"].upper() == "RADIOEXP"), None),
+            "radio_complete": objectives.get("RADIOEXP", {}).get("completed"),
+            "objectives": objectives,
             "actors": {},
             "nearby_hostiles": [],
         }
