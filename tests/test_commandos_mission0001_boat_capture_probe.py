@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 POLICY_PATH = Path(__file__).parents[1] / "examples" / "commandos-mission0001-boat-capture-probe.py"
@@ -13,6 +14,35 @@ SPEC.loader.exec_module(POLICY)
 
 
 class BoatCaptureProbeTests(unittest.TestCase):
+    def test_starts_mission_from_title_without_a_separate_runner(self):
+        memory = {}
+        result = POLICY.decide({"screen": 0, "mission": None}, memory)
+        self.assertEqual(result["action"], {"type": "key", "key": "Return"})
+        self.assertEqual(result["summary"], "opening mission selection")
+
+        result = POLICY.decide({"screen": 0, "mission": None}, memory)
+        self.assertIsNone(result["action"])
+
+    def test_retries_menu_key_when_transition_does_not_arrive(self):
+        memory = {}
+        with patch.object(POLICY.time, "monotonic", side_effect=[10.0, 11.0, 12.0]):
+            first = POLICY.decide({"screen": 0}, memory)
+            waiting = POLICY.decide({"screen": 0}, memory)
+            retry = POLICY.decide({"screen": 0}, memory)
+        self.assertEqual(first["action"], {"type": "key", "key": "Return"})
+        self.assertIsNone(waiting["action"])
+        self.assertEqual(retry["action"], {"type": "key", "key": "Return"})
+
+    def test_confirms_selection_and_briefing_on_the_same_policy_session(self):
+        memory = {"title_confirmed": True}
+        result = POLICY.decide({"screen": 1, "mission_selection": 1}, memory)
+        self.assertEqual(result["action"], {"type": "key", "key": "Return"})
+        self.assertEqual(result["summary"], "opening mission 0001 briefing")
+
+        result = POLICY.decide({"screen": 5, "mission_selection": 1}, memory)
+        self.assertEqual(result["action"], {"type": "key", "key": "Return"})
+        self.assertEqual(result["summary"], "starting mission 0001")
+
     def test_selects_lanchero_before_boarding_balsa(self):
         lanchero = {"token": "LANCHERO", "index": 13, "x": 248.3, "y": 2141.1, "z": 0, "boarded_vehicle": -1}
         balsa = {"token": "BALSA", "index": 14, "x": 248.3, "y": 2141.1, "z": 0, "vehicle": True,
