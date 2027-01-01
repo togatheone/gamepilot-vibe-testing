@@ -52,7 +52,7 @@ Na execução bem-sucedida de Commandos incluída como exemplo, o resumo compact
 
 O adapter também lê os estados `planting_bomb` e `extracting` de cada ator. Os traces compactos incluem ARTIFIC, FRANCOT, CAMION e todos os objetivos da missão, com estados de conclusão e interação. Esses sinais dão suporte a policies para objetivos com explosivos e extração; a policy de referência do Commandos ainda cobre somente a missão 0000.
 
-`examples/commandos-mission0001-policy.py` é a primeira policy experimental para a missão 0001. Ela usa waypoints authored para interceptar o CAMION, consulta rotas próximas no navmesh para reduzir exposição a hostis, transporta ARTIFIC até DEPOSITO, planta a bomba e planeja a extração com comandos SDL normais. Os testes unitários cobrem as transições principais; ainda falta uma execução completa contra hostis no Ruzu.
+`examples/commandos-mission0001-policy.py` é a primeira policy experimental para a missão 0001. Ela usa waypoints authored para interceptar o CAMION, consulta rotas próximas no navmesh para reduzir exposição a hostis, transporta ARTIFIC até DEPOSITO, planta a bomba e planeja a extração com comandos SDL normais. Dezoito testes unitários cobrem as transições principais, incluindo uma sequência completa de ações simulada; ainda falta uma execução completa contra hostis no Ruzu.
 
 ## Exemplos incluídos
 
@@ -66,4 +66,3 @@ O adapter também lê os estados `planting_bomb` e `extracting` de cada ator. Os
 ## Limites
 
 O adapter visual usa correspondência local de imagens e input de desktop; o modo plugin depende das interfaces implementadas para cada engine. A integração de Commandos foi validada, mas o projeto ainda não foi integrado a um segundo jogo externo real. Não há arquivo de licença neste primeiro envio.
-
