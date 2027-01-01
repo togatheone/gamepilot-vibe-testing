@@ -1,64 +1,66 @@
 # GamePilot
 
-GamePilot é uma ferramenta local para criar, rodar e depurar agentes pequenos de teste de jogos. Ela oferece um modo visual com planos de estados e um modo plugin com um adapter do jogo e uma policy Python. O modelo de IA pode ajudar a escrever e revisar a policy; a execução roda localmente, sem chamada ao modelo por quadro.
+GamePilot is a local runtime for building, running, and debugging small, repeatable game test agents. It offers a visual flow mode based on screen states and a plugin mode built around a game adapter and a Python policy. A generative AI can help write or review a policy; the policy runs locally without a model call on every frame.
 
-## Instalação
+**Languages:** [Português (Brasil)](README.pt-BR.md) · [Español](README.es.md)
 
-Requer Python 3.11 ou superior.
+## Install
+
+Requires Python 3.11 or later.
 
 ```powershell
 python -m pip install -e ".[desktop]"
 ```
 
-## Fluxo visual
+## Visual flow
 
-Use este modo para fluxos simples de menus e telas, com marcadores de imagem:
-
-```powershell
-gamepilot init meu-jogo --name "Meu jogo" --mode visual
-gamepilot check meu-jogo/agent.json
-gamepilot run meu-jogo/agent.json --assets meu-jogo/assets --log meu-jogo/runs/partida.jsonl
-gamepilot summarize meu-jogo/runs/partida.jsonl --output meu-jogo/runs/resumo.json
-```
-
-Adicione pequenos recortes de tela em `assets/` e edite os estados, ações, timeouts e condições de vitória/derrota. `gamepilot check` valida o plano antes de abrir o jogo. `--dry-run` percorre o plano sem enviar ações.
-
-## Fluxo com adapter do jogo
-
-Use um adapter quando o jogo expõe API, telemetria, socket de depuração ou comandos de input:
+Use this mode for simple menu and screen flows with small image markers:
 
 ```powershell
-gamepilot init meu-agente --name "Meu jogo" --mode plugin
+gamepilot init my-game --name "My game" --mode visual
+gamepilot check my-game/agent.json
+gamepilot run my-game/agent.json --assets my-game/assets --log my-game/runs/first-run.jsonl
+gamepilot summarize my-game/runs/first-run.jsonl --output my-game/runs/summary.json
 ```
 
-Implemente `observe()`, `act(action)` e `decide(observation, memory)` em `meu-agente/agent.py`. Retorne apenas os fatos necessários à decisão, como fase, vida, objetivo e ameaças. A policy retorna a ação, a memória curta e um resumo conciso. Veja [`examples/plugin-demo.py`](examples/plugin-demo.py) e o [passo a passo](examples/authoring-checklist.pt-BR.md).
+Add small, distinct screen crops under `assets/`, then edit the states, actions, timeouts, and success/failure conditions. `gamepilot check` validates a plan before the game is opened. `--dry-run` walks the plan without sending input.
+
+## Game adapter and policy
+
+Use plugin mode when a game exposes an API, telemetry, a debug socket, or an input bridge:
 
 ```powershell
-gamepilot play meu-agente/agent.py --log meu-agente/runs/partida.jsonl --max-seconds 600
-gamepilot summarize meu-agente/runs/partida.jsonl --output meu-agente/runs/resumo.json
+gamepilot init my-agent --name "My game" --mode plugin
 ```
 
-O checkpoint opcional (`--checkpoint`) conserva a memória da policy entre sessões; ele não pausa nem restaura o estado do jogo.
+Implement `observe()`, `act(action)`, and `decide(observation, memory)` in `my-agent/agent.py`. Return only facts needed for the decision, such as phase, health, objective, and nearby threats. The policy returns an action, short memory, and a concise summary.
 
-## Iterar gastando menos contexto
+```powershell
+gamepilot play my-agent/agent.py --log my-agent/runs/session.jsonl --max-seconds 600
+gamepilot summarize my-agent/runs/session.jsonl --output my-agent/runs/summary.json
+```
 
-Quando pedir ajuda a uma IA, envie o contrato do adapter, a parte relevante da policy e o resumo compacto da falha. Mantenha o log integral local para investigação. O resumo agrupa ações repetidas e reduz sondagens de rota extensas. A redução de tokens é uma estimativa por bytes ÷ 4, não uma contagem por tokenizer.
+The optional `--checkpoint` preserves policy memory between sessions. It does not pause or restore the game itself.
 
-Na execução bem-sucedida de Commandos incluída como exemplo, o resumo compactou um log de 4,0 MB para 97,9 KB, estimando 97,6% menos tokens. O jogo de grade local concluiu em 13 passos. São demonstrações do contrato e do resumidor; o exemplo de grade é sintético.
+## Reduce debugging context
 
-## Exemplo de Commandos
+When asking an AI to help with a run, share the adapter contract, relevant policy code, and compact failure summary. Keep the full JSONL locally. The summarizer groups repeated actions and trims large route-probe payloads. Its token savings are estimates based on bytes divided by four, not tokenizer counts.
 
-[`examples/commandos-mission0000-policy.py`](examples/commandos-mission0000-policy.py) usa o adapter [`examples/commandos-sdmc-adapter.py`](examples/commandos-sdmc-adapter.py) com uma ponte opt-in de telemetria/input SDL. A policy concluiu a missão 0000: rádio completado, barril detonado e COMANDO vivo com 10 HP, em 1.806 passos e 117 ações. O código-fonte do jogo e a ponte nativa não fazem parte deste repositório; adapte o adapter às interfaces do seu próprio jogo.
+## Commandos example
 
-## Exemplos incluídos
+`examples/commandos-mission0000-policy.py` uses `examples/commandos-sdmc-adapter.py` with an opt-in telemetry and SDL input bridge. A recorded run of mission 0000 completed the radio objective, detonated BARRIL1, and kept COMANDO alive at 10 HP after 1,806 steps and 117 actions. The policy and adapter are examples; they require the separate native port bridge, which is not included here.
 
-- `plugin-demo.py`: contrato mínimo de policy local.
-- `grid-collect-game.py`: jogo pequeno autocontido com chave e saída.
-- `commandos-mission0000-policy.py` e `commandos-sdmc-adapter.py`: integração de referência.
-- `template.json`: plano visual inicial.
-- `authoring-checklist.pt-BR.md`: guia de autoria e prompt inicial reutilizável.
+## Included examples
 
-## Limites
+- `plugin-demo.py`: minimal local policy contract.
+- `grid-collect-game.py`: a small self-contained game with a key and an exit.
+- `commandos-mission0000-policy.py` and `commandos-sdmc-adapter.py`: a real-game integration example for one specific port.
+- `template.json`: starter visual plan.
+- `authoring-checklist.pt-BR.md`: policy authoring checklist.
 
-O adapter visual usa correspondência local de imagens e input de desktop; o modo plugin depende das interfaces implementadas para cada engine. A integração de Commandos foi validada, mas o projeto ainda não foi integrado a um segundo jogo externo real. Não há arquivo de licença neste primeiro envio.
+The grid example completes in 13 steps. It demonstrates the policy contract in a self-contained game; it is not evidence of compatibility with another external game.
+
+## Limits
+
+The visual adapter uses local image matching and desktop input. Plugin mode depends on the game-specific adapter and interfaces. Commandos has been validated with the native port bridge; this package has not yet been validated against a second external game.
 
