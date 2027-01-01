@@ -111,6 +111,26 @@ class Mission0001PolicyTests(unittest.TestCase):
         self.assertNotEqual((result["action"]["x"], result["action"]["y"]),
                             (candidates[1][0], candidates[1][1]))
 
+    def test_does_not_send_unproven_direct_order_when_routes_are_unreachable(self) -> None:
+        actors = observation()["actors"]
+        by_token = {item["token"]: item for item in actors}
+        by_token["LANCHERO"].update(x=1155.0, y=1152.0)
+        by_token["BALSA"].update(x=1155.0, y=1152.0)
+        state = observation(selected=3, actors=actors)
+        memory: dict = {}
+        first = POLICY.decide(state, memory)
+        candidates = first["action"]["targets"]
+        origin = [by_token["CONDUC"]["x"], by_token["CONDUC"]["y"], 0.0]
+        state["path_probes"] = [
+            {"sequence": 7, "actor": 3, "candidate_index": index,
+             "reachable": False, "length": 0.0,
+             "origin": origin, "target": target, "route": []}
+            for index, target in enumerate(candidates)
+        ]
+        result = POLICY.decide(state, memory)
+        self.assertIsNone(result["action"])
+        self.assertEqual(memory["safe_move"]["after"], 7)
+
     def test_selects_artific_to_board_ferry_for_deposito(self) -> None:
         actors = observation()["actors"]
         by_token = {item["token"]: item for item in actors}
