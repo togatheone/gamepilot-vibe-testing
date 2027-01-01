@@ -81,6 +81,13 @@ class CommandosAdapterTelemetryTests(unittest.TestCase):
         self.assertFalse(actor["planting_bomb"])
         self.assertFalse(actor["extracting"])
 
+    def test_menu_state_with_empty_mission_is_valid(self) -> None:
+        text = state_text(planting_bomb=False, extracting=False)
+        text = text.replace("screen|6", "screen|1").replace("mission|1", "mission|")
+        observation = self.observe_text(text)
+        self.assertEqual(observation["screen_name"], "mission_select")
+        self.assertIsNone(observation["mission"])
+
 
 if __name__ == "__main__":
     unittest.main()
