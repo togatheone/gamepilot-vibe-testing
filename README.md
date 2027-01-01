@@ -52,7 +52,7 @@ When asking an AI to help with a run, share the adapter contract, relevant polic
 
 The adapter also reads per-actor `planting_bomb` and `extracting` states. Compact traces include ARTIFIC, FRANCOT, CAMION, and every mission objective with completion and interaction flags. These signals support policies for bomb objectives and extraction; the included Commandos policy still covers mission 0000 only.
 
-`examples/commandos-mission0001-policy.py` is an experimental first policy for mission 0001. It uses authored waypoints to intercept CAMION, ferry ARTIFIC to DEPOSITO, place the charge, and plan extraction using ordinary SDL inputs. Unit tests cover its main transitions; a complete active-hostile Ruzu run is still pending.
+`examples/commandos-mission0001-policy.py` is an experimental first policy for mission 0001. It uses authored waypoints to intercept CAMION, probes nearby navmesh routes to reduce hostile exposure, ferries ARTIFIC to DEPOSITO, places the charge, and plans extraction using ordinary SDL inputs. Unit tests cover its main transitions; a complete active-hostile Ruzu run is still pending.
 
 ## Included examples
 
