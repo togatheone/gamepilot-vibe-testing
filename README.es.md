@@ -52,7 +52,7 @@ Al pedir ayuda a una IA, comparte el contrato del adaptador, el código relevant
 
 El adaptador también lee los estados `planting_bomb` y `extracting` de cada actor. Los traces compactos incluyen ARTIFIC, FRANCOT, CAMION y todos los objetivos de la misión con sus estados de finalización e interacción. Estas señales permiten crear policies para objetivos con explosivos y extracción; la policy de Commandos incluida todavía cubre solo la misión 0000.
 
-`examples/commandos-mission0001-policy.py` es la primera policy experimental para la misión 0001. Usa waypoints authored para interceptar el CAMION, consulta rutas cercanas del navmesh para reducir la exposición a enemigos, transporta a ARTIFIC hasta DEPOSITO, coloca la bomba y planifica la extracción con entradas SDL normales. La suite local tiene 18 pruebas de telemetría y policy, incluida una secuencia completa de acciones simulada; aún falta una ejecución completa contra enemigos activos en Ruzu.
+`examples/commandos-mission0001-policy.py` es la primera policy experimental para la misión 0001. Usa waypoints authored para interceptar el CAMION, consulta rutas cercanas del navmesh para reducir la exposición a enemigos, transporta a ARTIFIC hasta DEPOSITO, coloca la bomba y planifica la extracción con entradas SDL normales. Veintiuna pruebas unitarias cubren las transiciones principales, incluida la telemetría duplicada de vehículos y la espera a que termine el movimiento antes de abordar. En una ejecución de 60 segundos en Ruzu, CONDUC cruzó el río y avanzó hacia CAMION, pero no subió al vehículo ni completó la misión; la ruta en el juego aún necesita ajustes.
 
 ## Ejemplos incluidos
 
@@ -68,3 +68,4 @@ El ejemplo de cuadrícula termina en 13 pasos. Demuestra el contrato de policy e
 ## Límites
 
 El adaptador visual usa comparación local de imágenes e input de escritorio. El modo plugin depende del adaptador y las interfaces específicas del juego. Commandos se validó con el bridge del port nativo; este paquete todavía no se ha validado con un segundo juego externo.
+
