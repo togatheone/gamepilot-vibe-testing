@@ -131,6 +131,103 @@ class Mission0001PolicyTests(unittest.TestCase):
         self.assertIsNone(result["action"])
         self.assertEqual(memory["safe_move"]["after"], 7)
 
+    def test_full_balsa_bomb_and_truck_sequence_uses_normal_actions(self) -> None:
+        memory: dict = {}
+        state = observation(selected=1)
+        def next_action() -> dict:
+            result = POLICY.decide(state, memory)
+            for _ in range(3):
+                action = result.get("action")
+                if not action or action.get("type") != "select_actor":
+                    break
+                state["selected"] = action["actor"]
+                result = POLICY.decide(state, memory)
+            return result
+
+        result = next_action()
+        self.assertEqual(result["action"]["type"], "move_to")
+        self.assertEqual(result["action"]["actor"], 1)
+
+        # BALSA reaches the intercept; CONDUC receives a navmesh probe first.
+        by_token = {item["token"]: item for item in state["actors"]}
+        by_token["LANCHERO"].update(x=1155.0, y=1152.0)
+        by_token["BALSA"].update(x=1155.0, y=1152.0)
+        by_token["CONDUC"].update(x=500.0, y=1800.0)
+        result = next_action()
+        self.assertEqual(result["action"]["type"], "probe_paths")
+        candidates = result["action"]["targets"]
+        origin = [by_token["CONDUC"]["x"], by_token["CONDUC"]["y"], 0.0]
+        state["path_probes"] = [
+            {"sequence": 1, "actor": 3, "candidate_index": index,
+             "reachable": True, "length": 900.0,
+             "origin": origin, "target": target, "route": [origin, target]}
+            for index, target in enumerate(candidates)
+        ]
+        result = next_action()
+        self.assertEqual(result["action"]["type"], "move_to")
+        by_token["CONDUC"].update(x=1155.0, y=1152.0)
+        by_token["CAMION"].update(x=1238.0, y=1212.0)
+        state["path_probes"] = []
+        result = next_action()
+        self.assertEqual(result["action"], {"type": "key", "key": "x"})
+
+        # CONDUC captures the truck; the ferry returns for ARTIFIC.
+        by_token["CONDUC"].update(boarded=True, boarded_vehicle=11)
+        by_token["CAMION"].update(vehicle_driver=3)
+        result = next_action()
+        self.assertEqual(result["action"]["type"], "move_to")
+        self.assertEqual(result["action"]["actor"], 1)
+
+        # ARTIFIC boards BALSA, is carried to DEPOSITO, and receives B.
+        by_token["LANCHERO"].update(x=248.321, y=2141.08)
+        by_token["BALSA"].update(x=248.321, y=2141.08)
+        state["selected"] = 1
+        result = next_action()
+        self.assertEqual(result["action"], {"type": "key", "key": "x"})
+        by_token["ARTIFIC"].update(boarded=True, boarded_vehicle=10,
+                                   x=248.321, y=2141.08)
+        result = next_action()
+        self.assertEqual(result["action"]["actor"], 1)
+        by_token["LANCHERO"].update(x=1230.0, y=1084.0)
+        by_token["BALSA"].update(x=1230.0, y=1084.0)
+        by_token["ARTIFIC"].update(x=1230.0, y=1084.0)
+        result = next_action()
+        self.assertEqual(result["action"], {"type": "key", "key": "x"})
+        by_token["ARTIFIC"].update(boarded=False, boarded_vehicle=-1)
+        result = next_action()
+        self.assertEqual(result["action"], {"type": "key", "key": "b"})
+        by_token["ARTIFIC"].update(planting_bomb=True)
+        result = next_action()
+        self.assertIsNone(result["action"])
+        self.assertTrue(memory["bomb_started"])
+
+        # After the planting animation, ARTIFIC probes a route to CAMION,
+        # boards, and CONDUC gets an exit order.
+        by_token["ARTIFIC"].update(planting_bomb=False, x=1380.0, y=1090.0)
+        result = next_action()
+        self.assertEqual(result["action"]["type"], "probe_paths")
+        candidates = result["action"]["targets"]
+        origin = [by_token["ARTIFIC"]["x"], by_token["ARTIFIC"]["y"], 0.0]
+        state["path_probes"] = [
+            {"sequence": 2, "actor": 2, "candidate_index": index,
+             "reachable": True, "length": 400.0 + index,
+             "origin": origin, "target": target, "route": [origin, target]}
+            for index, target in enumerate(candidates)
+        ]
+        result = next_action()
+        self.assertEqual(result["action"]["type"], "move_to")
+        by_token["ARTIFIC"].update(x=1238.0, y=1212.0)
+        state["path_probes"] = []
+        result = next_action()
+        self.assertEqual(result["action"], {"type": "key", "key": "x"})
+        by_token["ARTIFIC"].update(boarded=True, boarded_vehicle=11)
+        result = POLICY.decide(state, memory)
+        self.assertEqual(result["action"], {"type": "select_actor", "actor": 3})
+        state["selected"] = 3
+        result = POLICY.decide(state, memory)
+        self.assertEqual(result["action"]["type"], "move_to")
+        self.assertEqual((result["action"]["x"], result["action"]["y"]), (1863.0, 1193.0))
+
     def test_selects_artific_to_board_ferry_for_deposito(self) -> None:
         actors = observation()["actors"]
         by_token = {item["token"]: item for item in actors}
@@ -191,4 +288,3 @@ class Mission0001PolicyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-
