@@ -43,6 +43,7 @@ class CommandosAdapterTelemetryTests(unittest.TestCase):
     def test_reads_bomb_plant_and_extraction_state(self) -> None:
         observation = self.observe_text(state_text(planting_bomb=True, extracting=False))
         actor = observation["actors"][0]
+        self.assertEqual(observation["mission"], 1)
         self.assertTrue(actor["planting_bomb"])
         self.assertFalse(actor["extracting"])
         self.assertTrue(observation["message"].startswith("PLACING"))
