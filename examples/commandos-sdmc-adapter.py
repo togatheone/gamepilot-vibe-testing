@@ -135,7 +135,8 @@ class CommandosAdapter:
                 })
             elif len(fields) == 2:
                 value = fields[1]
-                if kind in ("frame", "selected", "screen", "title_selection", "mission_selection"):
+                if kind in ("frame", "selected", "screen", "mission",
+                            "title_selection", "mission_selection"):
                     value = int(value)
                 elif kind in ("actors", "objectives"):
                     value = int(value)
