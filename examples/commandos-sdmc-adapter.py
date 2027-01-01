@@ -91,6 +91,10 @@ class CommandosAdapter:
                     "vehicle_passenger_count": int(fields[32]) if len(fields) > 32 else 0,
                     "planting_bomb": len(fields) > 33 and fields[33] == "1",
                     "extracting": len(fields) > 34 and fields[34] == "1",
+                    "vehicle_angle": float(fields[35]) if len(fields) > 35 else 0.0,
+                    "seat0_available": len(fields) > 36 and fields[36] == "1",
+                    "seat0_entry": ([float(fields[37]), float(fields[38]), float(fields[39])]
+                                    if len(fields) > 39 and fields[36] == "1" else None),
                     "weapons": [], "ammo": {}, "current_weapon": "",
                 })
             elif kind == "weapon":
@@ -209,6 +213,9 @@ class CommandosAdapter:
                 "boarded_seat": actor["boarded_seat"],
                 "vehicle_driver": actor["vehicle_driver"],
                 "vehicle_passenger_count": actor["vehicle_passenger_count"],
+                "vehicle_angle": round(actor["vehicle_angle"], 1),
+                "seat0_entry": ([round(value, 1) for value in actor["seat0_entry"]]
+                                if actor["seat0_entry"] is not None else None),
                 "carrying": actor["barrel_carried"],
                 "planting_bomb": actor["planting_bomb"],
                 "extracting": actor["extracting"],
@@ -218,6 +225,13 @@ class CommandosAdapter:
                              round(actor["z"], 1)],
                 "cell": [round(actor["x"] / 250), round(actor["y"] / 250)],
             }
+        truck = actors.get("CAMION")
+        driver = actors.get("CONDUC")
+        if truck is not None and driver is not None and truck["seat0_entry"] is not None:
+            trace["truck_driver_entry_distance"] = round(math.hypot(
+                driver["x"] - truck["seat0_entry"][0],
+                (driver["y"] - truck["seat0_entry"][1]) * 9 / 14 -
+                (driver["z"] - truck["seat0_entry"][2])), 1)
         barrel = actors.get("BARRIL1")
         commando = actors.get("COMANDO")
         if barrel is not None:
