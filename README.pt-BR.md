@@ -50,6 +50,8 @@ Na execução bem-sucedida de Commandos incluída como exemplo, o resumo compact
 
 [`examples/commandos-mission0000-policy.py`](examples/commandos-mission0000-policy.py) usa o adapter [`examples/commandos-sdmc-adapter.py`](examples/commandos-sdmc-adapter.py) com uma ponte opt-in de telemetria/input SDL. A policy concluiu a missão 0000: rádio completado, barril detonado e COMANDO vivo com 10 HP, em 1.806 passos e 117 ações. O código-fonte do jogo e a ponte nativa não fazem parte deste repositório; adapte o adapter às interfaces do seu próprio jogo.
 
+O adapter também lê os estados `planting_bomb` e `extracting` de cada ator, e os traces compactos incluem ARTIFIC, FRANCOT e CAMION. Esses sinais dão suporte a policies para objetivos com explosivos e extração; a policy de referência do Commandos ainda cobre somente a missão 0000.
+
 ## Exemplos incluídos
 
 - `plugin-demo.py`: contrato mínimo de policy local.
@@ -61,3 +63,4 @@ Na execução bem-sucedida de Commandos incluída como exemplo, o resumo compact
 ## Limites
 
 O adapter visual usa correspondência local de imagens e input de desktop; o modo plugin depende das interfaces implementadas para cada engine. A integração de Commandos foi validada, mas o projeto ainda não foi integrado a um segundo jogo externo real. Não há arquivo de licença neste primeiro envio.
+
