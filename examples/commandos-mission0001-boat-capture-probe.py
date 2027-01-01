@@ -18,6 +18,7 @@ KEY_REISSUE_SECONDS = 2.0
 MOVE_REISSUE_SECONDS = 8.0
 MOVE_TARGET_DRIFT = 90.0
 BOAT_CLEARANCE_DISTANCE = 350.0
+MENU_REISSUE_SECONDS = 1.5
 LANDING = {"x":1194.53,"y":1255.96,"z":0.0}
 TRUCK_ROUTE_POINT = {"x":1155.0,"y":1128.0,"z":0.0}
 SOUTH_BANK = {"x":248.321,"y":2141.08,"z":0.0}
@@ -25,8 +26,8 @@ SOUTH_BANK = {"x":248.321,"y":2141.08,"z":0.0}
 
 def create_adapter():
     return _adapter_module.CommandosAdapter(
-        os.environ["GAMEPILOT_COMMAND_DIR"], timeout_seconds=25,
-        max_state_age_seconds=12)
+        os.environ["GAMEPILOT_COMMAND_DIR"], timeout_seconds=60,
+        max_state_age_seconds=45)
 
 
 def distance(a: dict, b: dict) -> float:
@@ -62,8 +63,48 @@ def _key(observation: dict, actor: dict, memory: dict, context: str) -> dict | N
     return {"type":"key","key":"x"}
 
 
+def _menu_key(observation: dict, memory: dict, key: str, transition: str) -> dict | None:
+    screen = observation.get("screen")
+    reached = (
+        (transition == "mission_select" and screen == 1) or
+        (transition == "mission_selected" and screen == 1 and
+         observation.get("mission_selection") == 1) or
+        (transition == "briefing" and screen == 5) or
+        (transition == "mission" and screen == 6 and observation.get("mission") == 1)
+    )
+    pending = memory.get("menu_pending")
+    if reached:
+        if isinstance(pending, dict) and pending.get("transition") == transition:
+            memory.pop("menu_pending", None)
+        return None
+    now = time.monotonic()
+    if (isinstance(pending, dict) and pending.get("transition") == transition and
+            now - float(pending.get("at", 0)) < MENU_REISSUE_SECONDS):
+        return None
+    memory["menu_pending"] = {"transition": transition, "at": now}
+    return {"type": "key", "key": key}
+
+
 def decide(observation: dict, memory: dict) -> dict:
-    if observation.get("screen") != 6 or observation.get("mission") != 1:
+    screen = observation.get("screen")
+    if screen == 0:
+        action = _menu_key(observation, memory, "Return", "mission_select")
+        if action:
+            return {"action": action, "summary": "opening mission selection", "memory": memory}
+    if screen == 1:
+        if observation.get("mission_selection") != 1:
+            action = _menu_key(observation, memory, "Down", "mission_selected")
+            if action:
+                return {"action": action, "summary": "selecting mission 0001", "memory": memory}
+        else:
+            action = _menu_key(observation, memory, "Return", "briefing")
+            if action:
+                return {"action": action, "summary": "opening mission 0001 briefing", "memory": memory}
+    if screen == 5:
+        action = _menu_key(observation, memory, "Return", "mission")
+        if action:
+            return {"action": action, "summary": "starting mission 0001", "memory": memory}
+    if screen != 6 or observation.get("mission") != 1:
         return {"action":None,"summary":"waiting for mission 0001","memory":memory}
     group={}
     for a in observation.get("actors",[]): group.setdefault(a["token"].upper(),[]).append(a)
