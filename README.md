@@ -52,14 +52,14 @@ When asking an AI to help with a run, share the adapter contract, relevant polic
 
 The adapter also reads per-actor `planting_bomb` and `extracting` states. Compact traces include ARTIFIC, FRANCOT, CAMION, and every mission objective with completion and interaction flags. These signals support policies for bomb objectives and extraction; the included Commandos policy still covers mission 0000 only.
 
-`examples/commandos-mission0001-policy.py` is an experimental first policy for mission 0001. It uses ordinary SDL inputs to ferry CONDUC, intercept CAMION, and plan the explosive and extraction objectives. All 41 unit tests pass. Isolated Ruzu run018 confirmed CAMION capture, then failed when LANCHERO crossed hostile territory to retrieve ARTIFIC. Full-mission completion, repeatability, and Switch hardware remain unverified. See [`docs/commandos-mission0001-gamepilot-run-014.md`](docs/commandos-mission0001-gamepilot-run-014.md) for the run history.
+`examples/commandos-mission0001-policy.py` is an experimental GamePilot policy for mission 0001. It uses ordinary SDL input to ferry CONDUC, capture CAMION, attempt the explosive objective, and plan extraction. The local suite passes 44 tests. Live runs 019–026 observed truck capture and bomb planting in separate runs, but none completed the full mission. The latest run captured CAMION and started its exit order, then lost CONDUC to hostile fire before DEPOSITO was completed. Repeatability and Switch hardware remain unverified. See the [latest live-run report](docs/commandos-mission0001-gamepilot-runs-019-026.md) and the [earlier run history](docs/commandos-mission0001-gamepilot-run-014.md).
 
 ## Included examples
 
 - `plugin-demo.py`: minimal local policy contract.
 - `grid-collect-game.py`: a small self-contained game with a key and an exit.
 - `commandos-mission0000-policy.py` and `commandos-sdmc-adapter.py`: a real-game integration example for one specific port.
-- `commandos-mission0001-policy.py`: experimental mission strategy; run018 confirmed CAMION capture, but the full mission remains unverified.
+- `commandos-mission0001-policy.py`: experimental mission strategy; live truck capture and bomb planting are verified separately, while full-mission completion remains unverified.
 - `template.json`: starter visual plan.
 - `authoring-checklist.pt-BR.md`: policy authoring checklist.
 
