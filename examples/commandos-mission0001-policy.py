@@ -146,7 +146,8 @@ def _defensive_attack(observation: dict, actor: dict, memory: dict) -> dict | No
                 if item.get("hostile") and not item.get("dead") and
                 (item.get("attack_target") == actor["index"] or
                  (item.get("attacking") and
-                  _distance(item, actor) <= 320.0))]
+                  _distance(item, actor) <= 320.0) or
+                 _distance(item, actor) <= 180.0)]
     if not hostiles:
         memory.pop("defensive_attack", None)
         return None
@@ -371,6 +372,35 @@ def _safe_move(observation: dict, actor: dict,
                  tolerance=8.0)
 
 
+def _evasion_center(actor: dict, observation: dict,
+                    distance: float = 320.0) -> tuple[float, float, float] | None:
+    threats = [item for item in observation.get("actors", [])
+               if item.get("hostile") and not item.get("dead") and
+               (item.get("attacking") or
+                item.get("attack_target") == actor["index"])]
+    if not threats:
+        return None
+    closest_threat = min(_distance(actor, item) for item in threats)
+    critical_health = int(actor.get("health", 100)) <= 50
+    if closest_threat <= 280.0 and not critical_health:
+        return None
+    actor_map_y = actor["y"] * 9.0 / 14.0 - actor.get("z", 0.0)
+    threat_x = sum(item["x"] for item in threats) / len(threats)
+    threat_map_y = sum(item["y"] * 9.0 / 14.0 - item.get("z", 0.0)
+                       for item in threats) / len(threats)
+    dx = actor["x"] - threat_x
+    dy = actor_map_y - threat_map_y
+    magnitude = math.hypot(dx, dy)
+    if magnitude < 1.0:
+        dx, dy, magnitude = -1.0, 0.0, 1.0
+    target = (actor["x"] + dx / magnitude * distance,
+              (actor_map_y + dy / magnitude * distance +
+               actor.get("z", 0.0)) * 14.0 / 9.0,
+              actor.get("z", 0.0))
+    clamped = _stand_candidates(target, 0.0, observation.get("map_size"))[0]
+    return clamped[0], clamped[1], clamped[2]
+
+
 def decide(observation: dict, memory: dict) -> dict:
     if observation.get("complete"):
         return {"done": "success", "summary": "mission 0001 complete", "memory": memory}
@@ -420,6 +450,23 @@ def decide(observation: dict, memory: dict) -> dict:
 
     lanchero, balsa = actors["LANCHERO"], actors["BALSA"]
     conduc, camion, artific = actors["CONDUC"], actors["CAMION"], actors["ARTIFIC"]
+    evasion_center = _evasion_center(conduc, observation)
+    if evasion_center is not None:
+        previous_move = memory.get("move_order", {})
+        if (conduc.get("moving") and
+                previous_move.get("tag") == "conduc-active-fire-evasion"):
+            evasion_action = None
+        else:
+            evasion_action = _move(
+                observation, conduc, evasion_center,
+                "conduc-active-fire-evasion", memory, tolerance=80.0,
+                retarget_while_moving=True)
+        if (evasion_action or conduc.get("moving") or
+                memory.get("move_order", {}).get("tag") ==
+                "conduc-active-fire-evasion"):
+            return {"action": evasion_action,
+                    "summary": "CONDUC evading active hostile fire",
+                    "memory": memory}
     defensive_action = _defensive_attack(observation, conduc, memory)
     if defensive_action:
         return {"action": defensive_action,
