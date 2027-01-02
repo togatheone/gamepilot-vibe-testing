@@ -20,8 +20,7 @@ MOVE_TARGET_DRIFT = 90.0
 BOAT_CLEARANCE_DISTANCE = 350.0
 MENU_REISSUE_SECONDS = 1.5
 LANDING = {"x":1194.53,"y":1255.96,"z":0.0}
-TRUCK_ROUTE_POINT = {"x":1155.0,"y":1128.0,"z":0.0}
-SOUTH_BANK = {"x":248.321,"y":2141.08,"z":0.0}
+TRUCK_ROUTE_POINT = {"x":1474.0,"y":1449.0,"z":0.0}
 
 
 def create_adapter():
@@ -150,18 +149,12 @@ def decide(observation: dict, memory: dict) -> dict:
 
     if not memory.get("route_complete"):
         if c.get("moving"):
-            if not l.get("moving") and distance(l,c)<=90:
-                action=_move(observation,l,SOUTH_BANK,memory,"balsa-return-to-south-bank")
-                return {"action":action,"summary":"BALSA returning while CONDUC follows the truck route","memory":memory}
             return {"action":None,"summary":"CONDUC following the validated truck approach route","memory":memory}
         if distance(c,TRUCK_ROUTE_POINT)>4:
-            action=_move(observation,c,TRUCK_ROUTE_POINT,memory,"conduc-to-validated-truck-route",4)
-            return {"action":action,"summary":"CONDUC moving to the validated CAMION route point","memory":memory}
+            action=_move(observation,c,TRUCK_ROUTE_POINT,memory,"conduc-to-next-camion-route-point",4)
+            return {"action":action,"summary":"CONDUC moving to the next CAMION route point","memory":memory}
         memory["route_complete"]=True
 
-    if l.get("moving") or distance(l,c)<=90:
-        action=_move(observation,l,SOUTH_BANK,memory,"balsa-clear-truck",90)
-        return {"action":action,"summary":"BALSA clearing the CAMION interaction radius","memory":memory}
     map_size=observation.get("map_size") or (0,0)
     if isinstance(map_size,dict):
         width,height=map_size.get("width",0),map_size.get("height",0)
