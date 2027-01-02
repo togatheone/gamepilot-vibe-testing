@@ -709,6 +709,9 @@ def decide(observation: dict, memory: dict) -> dict:
             for item in observation.get("actors", []))
     )
     critical_conduc_health = int(conduc.get("health", conduc.get("hp", 100))) <= 70
+    critical_conduc_hp = int(conduc.get("health", conduc.get("hp", 100)))
+    critical_evasion_count = int(memory.get("conduc_critical_evasion_count", 0))
+    critical_evasion_limit = 3 if critical_conduc_hp <= 50 else 1
     critical_threat_close = any(
         item.get("hostile") and not item.get("dead") and
         (item.get("attacking") or item.get("attack_target") == conduc["index"]) and
@@ -718,17 +721,29 @@ def decide(observation: dict, memory: dict) -> dict:
         vehicle_priority and critical_conduc_health and
         critical_threat_close and
         not conduc.get("boarded") and
-        not memory.get("conduc_critical_evasion_used"))
+        critical_evasion_count < critical_evasion_limit)
     if not vehicle_priority or critical_evasion_available:
         evasion_center = _evasion_center(
-            conduc, observation, distance=150.0 if critical_evasion_available else 320.0)
+            conduc, observation,
+            distance=(420.0 if critical_conduc_hp <= 50 else 240.0)
+            if critical_evasion_available else 320.0)
     else:
         evasion_center = None
     if evasion_center is not None:
         previous_move = memory.get("move_order", {})
+        safe_evasion_active = (
+            isinstance(memory.get("safe_move"), dict) and
+            memory["safe_move"].get("tag") == "conduc-active-fire-evasion"
+        )
         if (conduc.get("moving") and
                 previous_move.get("tag") == "conduc-active-fire-evasion"):
             evasion_action = None
+        elif critical_evasion_available or safe_evasion_active:
+            evasion_action = _safe_move(
+                observation, conduc, evasion_center,
+                "conduc-active-fire-evasion", memory,
+                radius=260.0 if critical_conduc_hp <= 50 else 160.0,
+                completion_distance=110.0)
         else:
             evasion_action = _move(
                 observation, conduc, evasion_center,
@@ -736,9 +751,16 @@ def decide(observation: dict, memory: dict) -> dict:
                 retarget_while_moving=True)
         if (evasion_action or conduc.get("moving") or
                 memory.get("move_order", {}).get("tag") ==
-                "conduc-active-fire-evasion"):
+                "conduc-active-fire-evasion" or
+                safe_evasion_active or
+                (critical_evasion_available and
+                 isinstance(memory.get("safe_move"), dict) and
+                 memory["safe_move"].get("tag") ==
+                 "conduc-active-fire-evasion")):
             if critical_evasion_available and evasion_action:
                 memory["conduc_critical_evasion_used"] = True
+                if evasion_action.get("type") == "move_to":
+                    memory["conduc_critical_evasion_count"] = critical_evasion_count + 1
             return {"action": evasion_action,
                     "summary": "CONDUC evading active hostile fire",
                     "memory": memory}
