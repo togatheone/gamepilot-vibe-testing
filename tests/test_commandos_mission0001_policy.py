@@ -87,10 +87,50 @@ class Mission0001PolicyTests(unittest.TestCase):
 
         result = POLICY.decide(observation(selected=3, actors=actors), memory)
 
-        self.assertEqual(result["action"]["type"], "move_to")
+        self.assertEqual(result["action"]["type"], "probe_paths")
         self.assertEqual(result["action"]["actor"], 3)
-        self.assertEqual((result["action"]["x"], result["action"]["y"]),
-                         (708.0, 688.0))
+        self.assertEqual(result["action"]["targets"][0], [708.0, 688.0, 0.0])
+
+    def test_route_probe_does_not_choose_a_reachable_noop_when_progress_exists(self) -> None:
+        actors = observation()["actors"]
+        by_token = {item["token"]: item for item in actors}
+        by_token["LANCHERO"].update(x=1760.0, y=1960.0, boarded=True,
+                                    boarded_vehicle=10)
+        by_token["BALSA"].update(x=1760.0, y=1960.0, driver=1)
+        state = observation(selected=1, actors=actors)
+        center = (1760.0, 1720.0, 0.0)
+        memory: dict = {}
+
+        first = POLICY._safe_move(state, by_token["LANCHERO"], center,
+                                  "boat-to-intercept", memory, radius=240.0)
+        self.assertEqual(first["type"], "probe_paths")
+        resolve_probe(state, first)
+        state["path_probes"][3]["length"] = 0.0
+
+        result = POLICY._safe_move(state, by_token["LANCHERO"], center,
+                                   "boat-to-intercept", memory, radius=240.0)
+
+        self.assertEqual(result["type"], "move_to")
+        target = (result["x"], result["y"], result["z"])
+        self.assertLess(POLICY._distance({"x": target[0], "y": target[1],
+                                         "z": target[2]}, center),
+                        POLICY._distance(by_token["LANCHERO"], center))
+
+    def test_reprobes_when_moving_actor_is_stuck(self) -> None:
+        actors = observation()["actors"]
+        by_token = {item["token"]: item for item in actors}
+        by_token["ARTIFIC"].update(x=500.0, y=500.0, moving=True)
+        state = observation(selected=2, actors=actors)
+        memory = {"safe_move_motion": {
+            "tag": "artific-to-camion", "position": [500.0, 500.0, 0.0],
+            "at": time.monotonic() - 4.0}}
+
+        result = POLICY._safe_move(state, by_token["ARTIFIC"],
+                                   (1400.0, 1212.0, 0.0),
+                                   "artific-to-camion", memory, radius=70.0)
+
+        self.assertEqual(result["type"], "probe_paths")
+        self.assertEqual(result["actor"], 2)
 
     def test_starts_mission_0001_from_title_with_retryable_menu_input(self) -> None:
         memory: dict = {}
