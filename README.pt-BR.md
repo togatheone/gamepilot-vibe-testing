@@ -85,26 +85,7 @@ A policy da missão 0001 retoma pelo estado real do motorista e mantém a direç
 
 A policy passa em **66 testes**, mas a missão 0001 ainda não foi concluída. Uma rodada limpa capturou CAMION; em seguida, a telemetria mostrou CONDUC fora do veículo e o caminhão parado após a primeira ordem de direção. O fogo inimigo encerrou o teste. A policy também passou a tratar o sinal nativo `failed` como prioritário quando aparece junto a `complete`. Detalhes: [rodadas 055–059](docs/commandos-mission0001-gamepilot-runs-055-059.md).
 
+## Validação mais recente: rodadas 096–097 (2027-01-02)
 
+Na rodada 096, o GamePilot concluiu o objetivo DEPOSITO e extraiu COMANDO, FRANCOT e ARTIFIC, mas LANCHERO e CONDUC morreram e o CAMION foi destruído. Os indicadores nativos de resultado ficaram inativos, então o agente continuava preso no aviso de saída. A policy agora classifica esse estado como falha, sem declarar vitória nem ficar em loop. A rodada 097 confirmou o estado final salvo em uma decisão. O módulo de testes da missão passa em **64 testes**. A missão 0001 ainda precisa de uma conclusão limpa, com os comandos obrigatórios vivos. Veja [rodadas 096–097](docs/commandos-mission0001-gamepilot-runs-096-097.md).
 
-### Validação ao vivo mais recente da missão 0001
-
-A policy e a suíte de regressão agora têm 68 testes unitários aprovados. Na execução 064 no Ruzu, rastejar antes do primeiro deslocamento exposto permitiu que CONDUC chegasse ao CAMION e embarcasse; o caminhão iniciou a rota de extração. A execução ainda falhou: CONDUC e CAMION foram destruídos antes de concluir a extração. A missão 0001 ainda não foi aprovada. Consulte o [relatório das execuções 060–064](docs/commandos-mission0001-gamepilot-runs-060-064.md).
-
-
-## Atualização mais recente do GamePilot na missão 0001 (2027-01-02)
-
-A suíte local completa passou em **73 testes**. A execução 074 ainda falhou após 338 decisões: CONDUC recebeu dano pesado entre o comando para rastejar e a confirmação da postura pela telemetria. A política agora aguarda a confirmação antes de emitir rotas ou ações de bomba, inclusive durante o intervalo para repetir o comando. Essa mudança ainda não foi validada em uma nova execução ao vivo no Ruzu; a conclusão da missão continua sem confirmação. Veja [o relatório da execução 074](docs/commandos-mission0001-gamepilot-run-074-and-crawl-ack.md).
-
-## Atualização do Commandos, missão 0001 (2027-01-02)
-
-A policy experimental do GamePilot agora envia o CAMION primeiro ao waypoint interno `(960, 800)`, usado pelo diagnóstico nativo de rota. A suíte local completa passa em **76 testes**. A execução ao vivo 082 não validou a rota: a ponte excedeu o tempo aguardando confirmação do comando 4 durante a inicialização do menu. A conclusão da missão continua sem validação. [Detalhes da execução 082](docs/commandos-mission0001-gamepilot-run-082-safe-truck-route-point.md).
-
-## Teste ao vivo do Commandos — execução 083
-
-A execução 083 entrou na missão 0001, mas falhou durante a interceptação do CAMION em movimento: o fogo inimigo reduziu o caminhão a 30 HP antes de CONDUC embarcar. O novo waypoint de direção `(960, 800)` ainda não foi alcançado nem validado. A suíte de 76 testes passa. [Relatório da execução 083](docs/commandos-mission0001-gamepilot-run-083-live-intercept-failure.md).
-
-
-## Teste ao vivo do Commandos — execução 088
-
-A suíte da policy passa em **82 testes**. A execução 088 falhou antes do objetivo: o fogo inimigo matou CONDUC enquanto ele se aproximava do CAMION, e DEPOSITO não foi concluído. Portanto, a nova lógica de saída com o COMANDO a pé ainda não foi testada ao vivo. [Relatório da execução 088](docs/commandos-mission0001-gamepilot-run-088-foot-exit-attempt.md).
