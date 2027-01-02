@@ -87,3 +87,8 @@ The Commandos mission 0001 policy now resumes from live driver telemetry and kee
 
 The policy passes **66 tests**, but mission 0001 is not yet complete. A clean live run captured CAMION, then telemetry showed CONDUC outside it and the truck stationary after the first driving order; hostile fire ended the run. The policy now also treats the native `failed` flag as authoritative over a simultaneous `complete` flag. Details: [runs 055–059](docs/commandos-mission0001-gamepilot-runs-055-059.md).
 
+
+
+### Latest Mission 0001 live validation
+
+The policy and regression suite now contain 68 passing unit tests. In Ruzu run 064, crawling before the first exposed move let CONDUC reach and board CAMION, and the truck started its extraction route. The run still failed: CONDUC and CAMION were destroyed before extraction completed. Mission 0001 is not yet passed. See the [060–064 run report](docs/commandos-mission0001-gamepilot-runs-060-064.md).
