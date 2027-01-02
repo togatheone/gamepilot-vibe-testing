@@ -92,3 +92,8 @@ The policy passes **66 tests**, but mission 0001 is not yet complete. A clean li
 ### Latest Mission 0001 live validation
 
 The policy and regression suite now contain 68 passing unit tests. In Ruzu run 064, crawling before the first exposed move let CONDUC reach and board CAMION, and the truck started its extraction route. The run still failed: CONDUC and CAMION were destroyed before extraction completed. Mission 0001 is not yet passed. See the [060–064 run report](docs/commandos-mission0001-gamepilot-runs-060-064.md).
+
+
+## Latest Mission 0001 GamePilot update (2027-01-02)
+
+The complete local suite passes **73 tests**. Run 074 still failed after 338 decisions: CONDUC took heavy damage between the crawl command and telemetry confirming the stance. The policy now waits for confirmed crawling before route or bomb actions, including while the key command is in its reissue cooldown. This code change has not yet been validated in a new live Ruzu run; mission completion remains unverified. See [the run 074 report](docs/commandos-mission0001-gamepilot-run-074-and-crawl-ack.md).
