@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import time
 import unittest
 from pathlib import Path
 
@@ -63,6 +64,34 @@ def observation(*, selected: int = 1, mission: int = 1, screen: int = 6,
 
 
 class Mission0001PolicyTests(unittest.TestCase):
+    def test_clamps_route_probe_candidates_to_map_bounds(self) -> None:
+        candidates = POLICY._stand_candidates(
+            (1760.0, 1720.0, 0.0), 240.0, {"width": 1828, "height": 1490})
+
+        self.assertEqual(len(candidates), 9)
+        for x, y, z in candidates:
+            self.assertGreaterEqual(x, 0.0)
+            self.assertLessEqual(x, 1828.0)
+            map_y = y * 9.0 / 14.0 - z
+            self.assertGreaterEqual(map_y, 0.0)
+            self.assertLessEqual(map_y, 1490.0)
+
+    def test_chases_live_seat_when_camion_stays_stationary_at_another_position(self) -> None:
+        actors = observation()["actors"]
+        by_token = {item["token"]: item for item in actors}
+        by_token["CONDUC"].update(x=1474.0, y=1449.0)
+        by_token["CAMION"].update(x=754.0, y=692.0,
+                                  seat0_entry=[708.0, 688.0, 0.0])
+        memory = {"conduc_ferried": True,
+                  "camion_stationary_since": time.monotonic() - 4.0}
+
+        result = POLICY.decide(observation(selected=3, actors=actors), memory)
+
+        self.assertEqual(result["action"]["type"], "move_to")
+        self.assertEqual(result["action"]["actor"], 3)
+        self.assertEqual((result["action"]["x"], result["action"]["y"]),
+                         (708.0, 688.0))
+
     def test_starts_mission_0001_from_title_with_retryable_menu_input(self) -> None:
         memory: dict = {}
         result = POLICY.decide(observation(mission=0, screen=0), memory)
