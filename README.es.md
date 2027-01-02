@@ -52,14 +52,14 @@ Al pedir ayuda a una IA, comparte el contrato del adaptador, el código relevant
 
 El adaptador también lee los estados `planting_bomb` y `extracting` de cada actor. Los traces compactos incluyen ARTIFIC, FRANCOT, CAMION y todos los objetivos de la misión con sus estados de finalización e interacción. Estas señales permiten crear policies para objetivos con explosivos y extracción; la policy de Commandos incluida todavía cubre solo la misión 0000.
 
-`examples/commandos-mission0001-policy.py` es una policy experimental para la misión 0001. Usa entradas SDL normales para transportar a CONDUC, interceptar el CAMION y planificar los objetivos de explosivos y extracción. Pasan las 41 pruebas unitarias. La ejecución aislada run018 en Ruzu confirmó la captura del CAMION, pero falló cuando LANCHERO cruzó una zona hostil para buscar a ARTIFIC. La misión completa, la repetibilidad y el hardware Switch siguen sin verificarse. Consulta el [historial de ejecuciones](docs/commandos-mission0001-gamepilot-run-014.md).
+`examples/commandos-mission0001-policy.py` es una policy experimental de GamePilot para la misión 0001. Usa entradas SDL normales para transportar a CONDUC, capturar el CAMION, intentar el objetivo con explosivos y planificar la extracción. La suite local pasa 44 pruebas. En las ejecuciones 019–026 se observaron la captura del camión y la colocación de la bomba en partidas distintas, pero ninguna completó la misión. En la ejecución más reciente, se capturó el CAMION y se ordenó su salida; después, el fuego enemigo mató a CONDUC antes de completar DEPOSITO. La repetibilidad y el hardware Switch siguen sin verificarse. Consulta el [informe de las ejecuciones recientes](docs/commandos-mission0001-gamepilot-runs-019-026.md) y el [historial anterior](docs/commandos-mission0001-gamepilot-run-014.md).
 
 ## Ejemplos incluidos
 
 - `plugin-demo.py`: contrato mínimo de una policy local.
 - `grid-collect-game.py`: juego pequeño autocontenido con llave y salida.
 - `commandos-mission0000-policy.py` y `commandos-sdmc-adapter.py`: integración de referencia para un port específico.
-- `commandos-mission0001-policy.py`: estrategia experimental; run018 confirmó la captura del CAMION, pero la misión completa sigue sin validar.
+- `commandos-mission0001-policy.py`: experimental mission strategy; live truck capture and bomb planting are verified separately, while full-mission completion remains unverified.
 - `template.json`: plan visual inicial.
 - `authoring-checklist.pt-BR.md`: lista de comprobación para crear policies.
 
