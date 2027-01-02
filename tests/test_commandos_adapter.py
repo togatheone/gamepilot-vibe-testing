@@ -61,6 +61,7 @@ class CommandosAdapterTelemetryTests(unittest.TestCase):
                 state_text(planting_bomb=False, extracting=True), encoding="utf-8")
             instance = adapter(directory, max_state_age_seconds=2)
             trace = instance.trace(instance.observe())
+        self.assertEqual(trace["selected_actor"], 0)
         self.assertFalse(trace["actors"]["ARTIFIC"]["planting_bomb"])
         self.assertTrue(trace["actors"]["ARTIFIC"]["extracting"])
 
