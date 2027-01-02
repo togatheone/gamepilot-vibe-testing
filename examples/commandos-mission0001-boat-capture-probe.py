@@ -19,6 +19,7 @@ MOVE_REISSUE_SECONDS = 8.0
 MOVE_TARGET_DRIFT = 90.0
 BOAT_CLEARANCE_DISTANCE = 350.0
 MENU_REISSUE_SECONDS = 1.5
+TRUCK_INTERCEPT_ACTIVATION_DISTANCE = 280.0
 LANDING = {"x":1194.53,"y":1255.96,"z":0.0}
 TRUCK_ROUTE_POINT = {"x":1474.0,"y":1449.0,"z":0.0}
 
@@ -147,25 +148,29 @@ def decide(observation: dict, memory: dict) -> dict:
         return {"action":_key(observation,c,memory,"conduc-disembark-validated-landing"),
                 "summary":"CONDUC disembarking at the validated landing","memory":memory}
 
-    if not memory.get("route_complete"):
-        if c.get("moving"):
-            return {"action":None,"summary":"CONDUC following the validated truck approach route","memory":memory}
-        if distance(c,TRUCK_ROUTE_POINT)>4:
-            action=_move(observation,c,TRUCK_ROUTE_POINT,memory,"conduc-to-next-camion-route-point",4)
-            return {"action":action,"summary":"CONDUC moving to the next CAMION route point","memory":memory}
-        memory["route_complete"]=True
-
     map_size=observation.get("map_size") or (0,0)
     if isinstance(map_size,dict):
         width,height=map_size.get("width",0),map_size.get("height",0)
     else:
         width,height=(map_size[0],map_size[1]) if len(map_size)>=2 else (0,0)
-    if width<=0 or height<=0 or not (0<=truck["x"]<width and 0<=truck["y"]<height):
-        return {"action":None,"summary":"waiting for CAMION to enter loaded map bounds","memory":memory}
+    truck_in_bounds=(width>0 and height>0 and 0<=truck["x"]<width and 0<=truck["y"]<height)
     seat = truck.get("seat0_entry")
     seat_target = (dict(zip(("x", "y", "z"), seat)) if seat is not None else
                    {"x": truck["x"], "y": truck["y"], "z": truck.get("z", 0)})
     seat_distance = distance(c, seat_target)
+    if not memory.get("route_complete"):
+        if truck_in_bounds and seat_distance <= TRUCK_INTERCEPT_ACTIVATION_DISTANCE:
+            memory["route_complete"] = True
+        else:
+            if c.get("moving"):
+                return {"action":None,"summary":"CONDUC following the next CAMION route point","memory":memory}
+            if distance(c,TRUCK_ROUTE_POINT)>4:
+                action=_move(observation,c,TRUCK_ROUTE_POINT,memory,"conduc-to-next-camion-route-point",4)
+                return {"action":action,"summary":"CONDUC moving to the next CAMION route point","memory":memory}
+            memory["route_complete"]=True
+
+    if not truck_in_bounds:
+        return {"action":None,"summary":"waiting for CAMION to enter loaded map bounds","memory":memory}
     if seat_distance <= 82:
         return {"action":_key(observation,c,memory,"conduc-board-camion"),
                 "summary":"CONDUC boarding CAMION after BALSA clears","memory":memory}
