@@ -151,10 +151,29 @@ def _defensive_attack(observation: dict, actor: dict, memory: dict) -> dict | No
         memory.pop("defensive_attack", None)
         return None
     previous = memory.get("defensive_attack", {})
-    target = next((item for item in hostiles
-                   if item["index"] == previous.get("target")), None)
-    if target is None:
-        target = min(hostiles, key=lambda item: _distance(actor, item))
+
+    def threat_priority(item: dict) -> tuple[int, int, int, float]:
+        weapon = str(item.get("attack_weapon", "")).upper()
+        if "METRALLETA" in weapon or "MACHINE" in weapon:
+            weapon_rank = 3
+        elif "FUSIL" in weapon or "RIFLE" in weapon or "GEWEHR" in weapon:
+            weapon_rank = 2
+        elif "PISTOLA" in weapon or "PISTOL" in weapon:
+            weapon_rank = 1
+        else:
+            weapon_rank = 0
+        explicit_target = int(item.get("attack_target", -1) == actor["index"])
+        active = int(bool(item.get("attacking")))
+        health = int(item.get("health", item.get("hp", 100)))
+        return (weapon_rank, explicit_target, active, -health -
+                _distance(actor, item) / 10000.0)
+
+    target = max(hostiles, key=threat_priority)
+    previous_target = next((item for item in hostiles
+                            if item["index"] == previous.get("target")), None)
+    if (previous_target is not None and
+            threat_priority(previous_target)[0] >= threat_priority(target)[0]):
+        target = previous_target
     firearms = [weapon for weapon in actor.get("weapons", [])
                 if weapon not in ("CUCHILLO", "JERINGA", "GRANADA") and
                 actor.get("ammo", {}).get(weapon, -1) != 0]
