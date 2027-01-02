@@ -238,9 +238,21 @@ def _safe_move(observation: dict, actor: dict,
         if vehicle is None:
             return None
     # Let an issued move finish before asking the bridge for another path batch.
-    # Re-probing mid-movement kept replacing the actor's current route.
+    # If the actor's position stops changing while the engine still marks it
+    # moving, treat the order as blocked and re-probe a safe route.
+    motion = memory.get("safe_move_motion")
+    now = time.monotonic()
     if actor.get("moving"):
-        return None
+        position = [actor["x"], actor["y"], actor.get("z", 0.0)]
+        if (not isinstance(motion, dict) or motion.get("tag") != tag or
+                _distance(actor, motion.get("position", position)) > 12.0):
+            memory["safe_move_motion"] = {
+                "tag": tag, "position": position, "at": now}
+            return None
+        if now - float(motion.get("at", now)) < 3.0:
+            return None
+    else:
+        memory.pop("safe_move_motion", None)
     if _distance(actor, center) <= BOARD_DISTANCE:
         memory.pop("safe_move", None)
         return None
@@ -282,13 +294,27 @@ def _safe_move(observation: dict, actor: dict,
         request["requested_at"] = time.monotonic()
         request["probe_sent"] = True
         return None
+    current_distance = _distance(actor, center)
+    progressing = [probe for probe in reachable
+                   if _distance({"x": probe["target"][0],
+                                 "y": probe["target"][1],
+                                 "z": probe["target"][2]}, center)
+                   < current_distance - 8.0]
+    if not progressing:
+        request["after"] = max((item.get("sequence", -1) for item in probes),
+                               default=request["after"])
+        request["requested_at"] = time.monotonic()
+        memory["safe_move"] = request
+        return None
+    reachable = progressing
     hostiles = [item for item in observation.get("actors", [])
                 if item.get("hostile") and not item.get("dead")]
     best = max(reachable, key=lambda probe: _route_safety_score(probe, hostiles))
     memory.pop("safe_move", None)
+    memory.pop("safe_move_motion", None)
     target = best["target"]
     return _move(observation, actor, (target[0], target[1], target[2]), tag, memory,
-                 tolerance=BOARD_DISTANCE)
+                 tolerance=8.0)
 
 
 def decide(observation: dict, memory: dict) -> dict:
@@ -538,6 +564,7 @@ def decide(observation: dict, memory: dict) -> dict:
             seat_target = (tuple(seat) if seat is not None else
                            (camion["x"], camion["y"], camion["z"]))
             seat_distance = _distance(conduc, seat_target)
+            truck_stationary_too_long = False
             if camion.get("moving"):
                 memory.pop("camion_stationary_since", None)
             else:
@@ -586,6 +613,13 @@ def decide(observation: dict, memory: dict) -> dict:
             if seat_distance <= 82.0:
                 action = _key(observation, conduc, "x", "capture-camion", memory)
                 return {"action": action, "summary": "CONDUC boarding CAMION", "memory": memory}
+            if truck_stationary_too_long:
+                action = _safe_move(observation, conduc, seat_target,
+                                    "conduc-to-stationary-camion", memory,
+                                    radius=90.0)
+                return {"action": action,
+                        "summary": "CONDUC routing safely to stationary CAMION",
+                        "memory": memory}
             action = _move(observation, conduc, seat_target,
                            "conduc-dynamic-camion-intercept", memory,
                            tolerance=82.0, retarget_while_moving=True)
