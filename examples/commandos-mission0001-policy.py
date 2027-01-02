@@ -27,11 +27,14 @@ _adapter_spec.loader.exec_module(_adapter_module)
 # routes in Ruzu. Telemetry from mission 0001 found all nine truck approaches
 # reachable after the raft carried CONDUC to this farther north-bank point.
 INTERCEPT = (1190.8, 1226.2, 0.0)
+TRUCK_ROUTE_POINT = (1474.0, 1449.0, 0.0)
 SOUTH_BANK = (248.321, 2141.08, 0.0)
 EXIT_POINT = (1863.0, 1193.0, 0.0)
 BOARD_DISTANCE = 115.0
+TRUCK_INTERCEPT_ACTIVATION_DISTANCE = 280.0
 MOVE_REISSUE_SECONDS = 8.0
 KEY_REISSUE_SECONDS = 2.0
+MENU_REISSUE_SECONDS = 1.5
 
 
 def create_adapter():
@@ -65,13 +68,14 @@ def _actors(observation: dict) -> dict[str, dict]:
 
 
 def _move(observation: dict, actor: dict, point: tuple[float, float, float],
-          tag: str, memory: dict, tolerance: float = 90.0) -> dict | None:
+          tag: str, memory: dict, tolerance: float = 90.0,
+          retarget_while_moving: bool = False) -> dict | None:
     if actor.get("dead") or actor.get("extracted"):
         return None
     if _distance(actor, point) <= tolerance:
         memory.pop("move_order", None)
         return None
-    if actor.get("moving"):
+    if actor.get("moving") and not retarget_while_moving:
         return None
     if observation.get("selected") != actor["index"]:
         return {"type": "select_actor", "actor": actor["index"]}
@@ -86,6 +90,29 @@ def _move(observation: dict, actor: dict, point: tuple[float, float, float],
         "type": "move_to", "actor": actor["index"],
         "x": point[0], "y": point[1], "z": point[2],
     }
+
+
+def _menu_key(observation: dict, memory: dict, key: str,
+              transition: str) -> dict | None:
+    screen = observation.get("screen")
+    reached = (
+        (transition == "mission_select" and screen == 1) or
+        (transition == "mission_selected" and screen == 1 and
+         observation.get("mission_selection") == 1) or
+        (transition == "briefing" and screen == 5) or
+        (transition == "mission" and screen == 6 and observation.get("mission") == 1)
+    )
+    pending = memory.get("menu_pending")
+    if reached:
+        if isinstance(pending, dict) and pending.get("transition") == transition:
+            memory.pop("menu_pending", None)
+        return None
+    now = time.monotonic()
+    if (isinstance(pending, dict) and pending.get("transition") == transition and
+            now - float(pending.get("at", 0)) < MENU_REISSUE_SECONDS):
+        return None
+    memory["menu_pending"] = {"transition": transition, "at": now}
+    return {"type": "key", "key": key}
 
 
 def _key(observation: dict, actor: dict, key: str, context: str,
@@ -243,7 +270,25 @@ def decide(observation: dict, memory: dict) -> dict:
         return {"done": "success", "summary": "mission 0001 complete", "memory": memory}
     if observation.get("failed"):
         return {"done": "failure", "summary": "mission 0001 failed", "memory": memory}
-    if observation.get("mission") != 1 or observation.get("screen") != 6:
+    screen = observation.get("screen")
+    if screen == 0:
+        action = _menu_key(observation, memory, "Return", "mission_select")
+        if action:
+            return {"action": action, "summary": "opening mission selection", "memory": memory}
+    if screen == 1:
+        if observation.get("mission_selection") != 1:
+            action = _menu_key(observation, memory, "Down", "mission_selected")
+            if action:
+                return {"action": action, "summary": "selecting mission 0001", "memory": memory}
+        else:
+            action = _menu_key(observation, memory, "Return", "briefing")
+            if action:
+                return {"action": action, "summary": "opening mission 0001 briefing", "memory": memory}
+    if screen == 5:
+        action = _menu_key(observation, memory, "Return", "mission")
+        if action:
+            return {"action": action, "summary": "starting mission 0001", "memory": memory}
+    if observation.get("mission") != 1 or screen != 6:
         return {"action": None, "summary": "waiting for mission 0001 gameplay", "memory": memory}
     if observation.get("paused") or observation.get("in_game_menu"):
         return {"action": None, "summary": "waiting while mission is paused or menu is open", "memory": memory}
@@ -311,21 +356,58 @@ def decide(observation: dict, memory: dict) -> dict:
             action = _key(observation, conduc, "x", "leave-balsa-conduc", memory)
             return {"action": action, "summary": "CONDUC disembarking near the truck route", "memory": memory}
         if memory.get("conduc_ferried"):
-            if _distance(conduc, INTERCEPT) <= 45.0:
-                memory["conduc_approach_done"] = True
-            elif not memory.get("conduc_approach_done") and not conduc.get("moving"):
-                action = _move(observation, conduc, INTERCEPT,
-                               "conduc-to-route-approach", memory, tolerance=45.0)
-                return {"action": action, "summary": "CONDUC moving to the validated north-bank route point", "memory": memory}
-        if _distance(conduc, camion) <= BOARD_DISTANCE and conduc.get("moving"):
-            return {"action": None, "summary": "CONDUC finishing approach to CAMION", "memory": memory}
-        if _distance(conduc, camion) <= BOARD_DISTANCE:
-            action = _key(observation, conduc, "x", "capture-camion", memory)
-            return {"action": action, "summary": "CONDUC boarding CAMION", "memory": memory}
-        action = _safe_move(observation, conduc,
-                            (camion["x"], camion["y"], camion["z"]),
-                            "conduc-to-camion", memory, radius=70.0)
-        return {"action": action, "summary": "CONDUC probing a route from the north bank to CAMION", "memory": memory}
+            map_size = observation.get("map_size") or (0, 0)
+            if isinstance(map_size, dict):
+                width, height = map_size.get("width", 0), map_size.get("height", 0)
+            else:
+                width, height = (map_size[0], map_size[1]) if len(map_size) >= 2 else (0, 0)
+            truck_in_bounds = (width > 0 and height > 0 and
+                               0 <= camion["x"] < width and 0 <= camion["y"] < height)
+            seat = camion.get("seat0_entry")
+            seat_target = (tuple(seat) if seat is not None else
+                           (camion["x"], camion["y"], camion["z"]))
+            seat_distance = _distance(conduc, seat_target)
+
+            # Stage at the truck's next authored waypoint while it is still
+            # approaching. If the truck reaches the staging radius before the
+            # waypoint order settles, switch directly to the live seat target.
+            if not memory.get("conduc_approach_done"):
+                if truck_in_bounds and seat_distance <= TRUCK_INTERCEPT_ACTIVATION_DISTANCE:
+                    memory["conduc_approach_done"] = True
+                    memory["truck_intercept_active"] = True
+                elif _distance(conduc, TRUCK_ROUTE_POINT) <= 45.0:
+                    memory["conduc_approach_done"] = True
+                elif not conduc.get("moving"):
+                    action = _move(observation, conduc, TRUCK_ROUTE_POINT,
+                                   "conduc-to-next-camion-route-point", memory,
+                                   tolerance=45.0)
+                    return {"action": action,
+                            "summary": "CONDUC moving to the next CAMION route point",
+                            "memory": memory}
+                else:
+                    return {"action": None,
+                            "summary": "CONDUC following the next CAMION route point",
+                            "memory": memory}
+
+            if truck_in_bounds and seat_distance <= TRUCK_INTERCEPT_ACTIVATION_DISTANCE:
+                memory["truck_intercept_active"] = True
+            if not truck_in_bounds:
+                return {"action": None,
+                        "summary": "waiting for CAMION to enter loaded map bounds",
+                        "memory": memory}
+            if not memory.get("truck_intercept_active"):
+                return {"action": None,
+                        "summary": "waiting for CAMION to enter interception radius",
+                        "memory": memory}
+            if seat_distance <= 82.0:
+                action = _key(observation, conduc, "x", "capture-camion", memory)
+                return {"action": action, "summary": "CONDUC boarding CAMION", "memory": memory}
+            action = _move(observation, conduc, seat_target,
+                           "conduc-dynamic-camion-intercept", memory,
+                           tolerance=82.0, retarget_while_moving=True)
+            return {"action": action,
+                    "summary": f"CONDUC approaching CAMION driver seat ({seat_distance:.1f})",
+                    "memory": memory}
 
     # Return the ferry for ARTIFIC, carry him to the authored deposit zone,
     # and plant the charge with the normal B input.
