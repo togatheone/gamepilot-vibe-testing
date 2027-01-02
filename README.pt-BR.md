@@ -74,5 +74,10 @@ A execução 054 chegou ao rendezvous da balsa, mas o piloto travou antes de o C
 
 ## Validação ao vivo mais recente (2027-01-02)
 
-A policy da missão 0001 agora retoma pelo estado real do motorista e mantém a direção do caminhão à frente do combate enquanto CONDUC está no CAMION. A suíte passa em **65 testes**. A rodada ao vivo 057 chegou a `BALSA returning for ARTIFIC` após 349 decisões e 12 ações, mas atingiu o limite de 45 segundos. A missão ainda não foi concluída. Detalhes: [rodadas 055–057](docs/commandos-mission0001-gamepilot-runs-055-057.md).
+A policy da missão 0001 agora retoma pelo estado real do motorista e mantém a direção do caminhão à frente do combate enquanto CONDUC está no CAMION. A suíte passa em **65 testes**. A rodada ao vivo 057 chegou a `BALSA returning for ARTIFIC` após 349 decisões e 12 ações, mas atingiu o limite de 45 segundos. A missão ainda não foi concluída. Detalhes: [rodadas 055–057](docs/commandos-mission0001-gamepilot-runs-055-058.md).
+
+## Validação ao vivo mais recente (2027-01-02)
+
+A policy da missão 0001 retoma pelo estado real do motorista e mantém a direção do caminhão à frente do combate enquanto CONDUC está no CAMION. A suíte passa em **66 testes**. A rodada 058 plantou a carga no DEPOSITO e levou ARTIFIC de volta na balsa, mas o runtime terminou com `complete` e `failed` ativos após a morte dos comandos: foi uma falha, não uma vitória. A policy agora dá prioridade a `failed`. Detalhes: [rodadas 055–058](docs/commandos-mission0001-gamepilot-runs-055-058.md).
+
 
