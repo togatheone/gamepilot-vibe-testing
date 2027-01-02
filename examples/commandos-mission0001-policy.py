@@ -148,8 +148,13 @@ def _defensive_attack(observation: dict, actor: dict, memory: dict) -> dict | No
                  (item.get("attacking") and
                   _distance(item, actor) <= 320.0))]
     if not hostiles:
+        memory.pop("defensive_attack", None)
         return None
-    target = min(hostiles, key=lambda item: _distance(actor, item))
+    previous = memory.get("defensive_attack", {})
+    target = next((item for item in hostiles
+                   if item["index"] == previous.get("target")), None)
+    if target is None:
+        target = min(hostiles, key=lambda item: _distance(actor, item))
     firearms = [weapon for weapon in actor.get("weapons", [])
                 if weapon not in ("CUCHILLO", "JERINGA", "GRANADA") and
                 actor.get("ammo", {}).get(weapon, -1) != 0]
@@ -160,9 +165,9 @@ def _defensive_attack(observation: dict, actor: dict, memory: dict) -> dict | No
         return {"type": "select_weapon", "actor": actor["index"],
                 "weapon": weapon}
     now = time.monotonic()
-    previous = memory.get("defensive_attack", {})
     if (previous.get("target") == target["index"] and
-            now - float(previous.get("at", 0.0)) < 1.5):
+            now - float(previous.get("at", 0.0)) < 0.75):
+        memory["defensive_hold"] = True
         return None
     memory["defensive_attack"] = {"target": target["index"], "at": now}
     return {"type": "attack", "actor": actor["index"],
@@ -400,6 +405,10 @@ def decide(observation: dict, memory: dict) -> dict:
     if defensive_action:
         return {"action": defensive_action,
                 "summary": "CONDUC defending against nearby hostile fire",
+                "memory": memory}
+    if memory.pop("defensive_hold", False):
+        return {"action": None,
+                "summary": "CONDUC holding position to finish defensive fire",
                 "memory": memory}
     if memory.get("truck_exit_started") and "truck_exit_order_time" not in memory:
         # Older checkpoints used this flag only after an exit order had been
