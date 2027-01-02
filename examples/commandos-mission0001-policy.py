@@ -30,6 +30,11 @@ INTERCEPT = (1190.8, 1226.2, 0.0)
 TRUCK_ROUTE_POINT = (1474.0, 1449.0, 0.0)
 SOUTH_BANK = (248.321, 2141.08, 0.0)
 EXIT_POINT = (1863.0, 1193.0, 0.0)
+# The native mission harness verified a short first vehicle order to this
+# reachable point before retargeting CAMION to EXIT_POINT. A direct exit order
+# from the capture position produced no route in the live GamePilot trace.
+TRUCK_DRIVE_ROUTE_POINT = (960.0, 800.0, 0.0)
+TRUCK_FERRY_DOCK = (1763.0, 1193.0, 0.0)
 BOARD_DISTANCE = 115.0
 TRUCK_INTERCEPT_ACTIVATION_DISTANCE = 280.0
 MOVE_REISSUE_SECONDS = 8.0
@@ -285,9 +290,16 @@ def decide(observation: dict, memory: dict) -> dict:
             if action:
                 return {"action": action, "summary": "opening mission 0001 briefing", "memory": memory}
     if screen == 5:
-        action = _menu_key(observation, memory, "Return", "mission")
-        if action:
-            return {"action": action, "summary": "starting mission 0001", "memory": memory}
+        if observation.get("mission") != 1:
+            action = _menu_key(observation, memory, "Escape", "mission_select")
+            if action:
+                return {"action": action,
+                        "summary": "returning to mission selection",
+                        "memory": memory}
+        else:
+            action = _menu_key(observation, memory, "Return", "mission")
+            if action:
+                return {"action": action, "summary": "starting mission 0001", "memory": memory}
     if observation.get("mission") != 1 or screen != 6:
         return {"action": None, "summary": "waiting for mission 0001 gameplay", "memory": memory}
     if observation.get("paused") or observation.get("in_game_menu"):
@@ -307,22 +319,120 @@ def decide(observation: dict, memory: dict) -> dict:
 
     lanchero, balsa = actors["LANCHERO"], actors["BALSA"]
     conduc, camion, artific = actors["CONDUC"], actors["CAMION"], actors["ARTIFIC"]
-    if _drive_vehicle(conduc, camion, EXIT_POINT):
+    if memory.get("truck_exit_started") and "truck_exit_order_time" not in memory:
+        # Older checkpoints used this flag only after an exit order had been
+        # issued; treat those sessions as past the new route-confirmation gate.
+        memory["truck_exit_arrived"] = True
+    if _drive_vehicle(conduc, camion, EXIT_POINT) and _boarded(conduc, camion):
         memory["conduc_captured_camion"] = True
+        memory["conduc_capture_confirmations"] = (
+            int(memory.get("conduc_capture_confirmations", 0)) + 1)
+    elif not memory.get("truck_exit_started"):
+        memory["conduc_capture_confirmations"] = 0
     conduc_captured = memory.get("conduc_captured_camion", False)
     if conduc_captured and not memory.get("truck_exit_started"):
+        if not conduc.get("boarded"):
+            memory["conduc_capture_confirmations"] = 0
+            memory["truck_drive_route_started"] = False
+            memory["truck_drive_route_order_sent"] = False
+            memory.pop("truck_drive_start_position", None)
+            memory.pop("move_order", None)
+            seat = camion.get("seat0_entry") or camion
+            if _distance(conduc, seat) <= 82.0:
+                action = _key(observation, conduc, "x", "recapture-camion",
+                              memory, force=True)
+                return {"action": action,
+                        "summary": "CONDUC reboarding CAMION after missed order",
+                        "memory": memory}
+            action = _move(observation, conduc,
+                           (seat[0], seat[1], seat[2]),
+                           "recapture-camion", memory,
+                           tolerance=82.0, retarget_while_moving=True)
+            return {"action": action,
+                    "summary": "CONDUC returning to CAMION",
+                    "memory": memory}
+        if memory.get("conduc_capture_confirmations", 0) < 2:
+            return {"action": None,
+                    "summary": "confirming CONDUC is seated in CAMION",
+                    "memory": memory}
+        if not memory.get("truck_drive_route_started"):
+            memory["truck_drive_start_position"] = [
+                camion["x"], camion["y"], camion["z"]]
+            memory["truck_drive_route_started"] = True
+            memory["move_order"] = None
+        start = memory.get("truck_drive_start_position")
+        driven = _distance(camion, start) if start else 0.0
+        if driven >= 60.0:
+            memory["truck_drive_route_ready"] = True
+        if not memory.get("truck_drive_route_ready"):
+            if not memory.get("truck_drive_route_order_sent"):
+                action = _move(observation, conduc, TRUCK_DRIVE_ROUTE_POINT,
+                               "truck-route-warmup", memory,
+                               retarget_while_moving=True)
+                if action and action.get("type") == "move_to":
+                    memory["truck_drive_route_order_sent"] = True
+                    memory["truck_drive_route_order_time"] = time.monotonic()
+                if action:
+                    return {"action": action,
+                            "summary": "CAMION taking the verified first route leg",
+                            "memory": memory}
+            if camion.get("moving"):
+                return {"action": None,
+                        "summary": "waiting for CAMION to clear the first route leg",
+                        "memory": memory}
+            if (memory.get("truck_drive_route_order_sent") and
+                    time.monotonic() - memory.get("truck_drive_route_order_time", 0.0)
+                    >= MOVE_REISSUE_SECONDS):
+                memory["truck_drive_route_order_sent"] = False
+                memory.pop("move_order", None)
+            return {"action": None,
+                    "summary": "waiting for CAMION to move before retargeting",
+                    "memory": memory}
+
         if _distance(camion, EXIT_POINT) <= 180.0:
             memory["truck_exit_started"] = True
+            memory["truck_exit_arrived"] = True
         else:
             action = _move(observation, conduc, EXIT_POINT,
                            "truck-to-exit", memory,
                            retarget_while_moving=True)
             if action and action.get("type") == "move_to":
                 memory["truck_exit_started"] = True
+                memory["truck_exit_order_time"] = time.monotonic()
             if action:
                 return {"action": action,
                         "summary": "CAMION driving toward extraction after capture",
                         "memory": memory}
+    if conduc_captured and memory.get("truck_exit_started") and not memory.get("truck_exit_arrived"):
+        if camion.get("extracted") or _distance(camion, EXIT_POINT) <= 180.0:
+            memory["truck_exit_arrived"] = True
+        elif camion.get("moving"):
+            return {"action": None,
+                    "summary": "waiting for CAMION to reach extraction",
+                    "memory": memory}
+        elif _drive_vehicle(conduc, camion, EXIT_POINT) and _boarded(conduc, camion):
+            if time.monotonic() - memory.get("truck_exit_order_time", 0.0) >= MOVE_REISSUE_SECONDS:
+                memory["truck_exit_started"] = False
+                memory.pop("move_order", None)
+            else:
+                return {"action": None,
+                        "summary": "waiting for CAMION exit route to begin",
+                        "memory": memory}
+        elif not conduc.get("boarded") and _distance(conduc, camion.get("seat0_entry") or camion) <= 82.0:
+            memory["truck_exit_started"] = False
+            memory["conduc_capture_confirmations"] = 0
+            memory["truck_drive_route_started"] = False
+            memory["truck_drive_route_order_sent"] = False
+            memory.pop("truck_drive_start_position", None)
+            memory.pop("move_order", None)
+            action = _key(observation, conduc, "x", "recapture-camion", memory, force=True)
+            return {"action": action,
+                    "summary": "CONDUC reboarding CAMION after missed drive order",
+                    "memory": memory}
+        else:
+            return {"action": None,
+                    "summary": "waiting for CAMION extraction state",
+                    "memory": memory}
     deposit = next((item for item in observation.get("objectives", [])
                     if item["token"].upper() == "DEPOSITO"), None)
     if deposit is None:
@@ -519,6 +629,56 @@ def decide(observation: dict, memory: dict) -> dict:
     # authored extraction point. The ferry retrieves the two commandos on the
     # southern bank and carries them to the same exit.
     if not _boarded(artific, camion) and not artific.get("extracted"):
+        # After DEPOSITO, use BALSA for the long return from the north bank.
+        # Live run032 showed ARTIFIC aboard BALSA at the south bank while the
+        # truck waited at the exit; probing a foot route there made no progress.
+        if _boarded(artific, balsa):
+            if _distance(lanchero, TRUCK_FERRY_DOCK) > BOARD_DISTANCE:
+                if not lanchero.get("moving"):
+                    action = _move(observation, lanchero, TRUCK_FERRY_DOCK,
+                                   "balsa-to-truck-dock", memory)
+                    return {"action": action,
+                            "summary": "BALSA carrying ARTIFIC to CAMION",
+                            "memory": memory}
+                return {"action": None,
+                        "summary": "BALSA carrying ARTIFIC to CAMION",
+                        "memory": memory}
+            memory["artific_truck_dock_disembark_started"] = True
+            action = _key(observation, artific, "x",
+                          "artific-disembark-truck-dock", memory)
+            return {"action": action,
+                    "summary": "ARTIFIC disembarking beside CAMION",
+                    "memory": memory}
+
+        if memory.get("artific_truck_dock_disembark_started"):
+            memory["artific_truck_dock_disembarked"] = True
+        if (memory.get("artific_truck_dock_disembarked") and
+                _distance(artific, camion) <= BOARD_DISTANCE and
+                not memory.get("balsa_retreat_after_artific_dock_started")):
+            if _distance(lanchero, SOUTH_BANK) <= BOARD_DISTANCE:
+                memory["balsa_retreat_after_artific_dock_started"] = True
+            elif not lanchero.get("moving"):
+                action = _move(observation, lanchero, SOUTH_BANK,
+                               "balsa-retreat-from-truck-dock", memory)
+                if action and action.get("type") == "move_to":
+                    memory["balsa_retreat_after_artific_dock_started"] = True
+                if action:
+                    return {"action": action,
+                            "summary": "BALSA clearing CAMION for ARTIFIC",
+                            "memory": memory}
+            else:
+                return {"action": None,
+                        "summary": "BALSA clearing CAMION for ARTIFIC",
+                        "memory": memory}
+        if (memory.get("artific_truck_dock_disembarked") and
+                memory.get("balsa_retreat_after_artific_dock_started") and
+                _distance(artific, camion) <= BOARD_DISTANCE and
+                _distance(lanchero, artific) > BOARD_DISTANCE):
+            action = _key(observation, artific, "x",
+                          "board-camion-after-ferry", memory)
+            return {"action": action,
+                    "summary": "ARTIFIC boarding CAMION after ferry transfer",
+                    "memory": memory}
         if _distance(artific, camion) <= BOARD_DISTANCE and artific.get("moving"):
             return {"action": None, "summary": "ARTIFIC finishing approach to CAMION", "memory": memory}
         if _distance(artific, camion) > BOARD_DISTANCE and not artific.get("moving"):
