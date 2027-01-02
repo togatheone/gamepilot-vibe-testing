@@ -90,3 +90,8 @@ A policy passa em **66 testes**, mas a missão 0001 ainda não foi concluída. U
 ### Validação ao vivo mais recente da missão 0001
 
 A policy e a suíte de regressão agora têm 68 testes unitários aprovados. Na execução 064 no Ruzu, rastejar antes do primeiro deslocamento exposto permitiu que CONDUC chegasse ao CAMION e embarcasse; o caminhão iniciou a rota de extração. A execução ainda falhou: CONDUC e CAMION foram destruídos antes de concluir a extração. A missão 0001 ainda não foi aprovada. Consulte o [relatório das execuções 060–064](docs/commandos-mission0001-gamepilot-runs-060-064.md).
+
+
+## Atualização mais recente do GamePilot na missão 0001 (2027-01-02)
+
+A suíte local completa passou em **73 testes**. A execução 074 ainda falhou após 338 decisões: CONDUC recebeu dano pesado entre o comando para rastejar e a confirmação da postura pela telemetria. A política agora aguarda a confirmação antes de emitir rotas ou ações de bomba, inclusive durante o intervalo para repetir o comando. Essa mudança ainda não foi validada em uma nova execução ao vivo no Ruzu; a conclusão da missão continua sem confirmação. Veja [o relatório da execução 074](docs/commandos-mission0001-gamepilot-run-074-and-crawl-ack.md).
