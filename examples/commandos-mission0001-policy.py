@@ -29,6 +29,7 @@ _adapter_spec.loader.exec_module(_adapter_module)
 INTERCEPT = (1155.0, 1128.0, 0.0)
 TRUCK_ROUTE_POINT = INTERCEPT
 CONDUC_CLEAR_POINT = (1360.0, 1325.0, 0.0)
+# Disembark promptly and start the next objective while the ferry heads back.
 FERRY_CLEAR_DISTANCE = 45.0
 SOUTH_BANK = (248.321, 2141.08, 0.0)
 EXIT_POINT = (1863.0, 1193.0, 0.0)
@@ -502,9 +503,15 @@ def decide(observation: dict, memory: dict) -> dict:
     # Infer vehicle control directly from telemetry as well as memory. A fresh
     # GamePilot process may attach to an already-running mission without a
     # checkpoint, and must not interrupt the driver's first route order.
-    truck_priority = (_drive_vehicle(conduc, camion, EXIT_POINT) and
-                      _boarded(conduc, camion))
-    vehicle_priority = ferry_priority or truck_priority
+    truck_capture_priority = (
+        memory.get("conduc_ferried") and
+        not memory.get("conduc_captured_camion"))
+    truck_priority = (
+        (_drive_vehicle(conduc, camion, EXIT_POINT) and
+         _boarded(conduc, camion)) or
+        (memory.get("conduc_captured_camion") and
+         not memory.get("truck_exit_arrived")))
+    vehicle_priority = ferry_priority or truck_capture_priority or truck_priority
     if not vehicle_priority:
         evasion_center = _evasion_center(conduc, observation)
     else:
@@ -671,7 +678,8 @@ def decide(observation: dict, memory: dict) -> dict:
     # Capture the truck at the authored CAMION patrol waypoint. The boat and
     # CONDUC approach independently, matching the route validated by the port.
     if not conduc_captured:
-        if not _boarded(lanchero, balsa):
+        if (not memory.get("conduc_ferried") and
+                not _boarded(lanchero, balsa)):
             if _distance(lanchero, balsa) > BOARD_DISTANCE:
                 action = _move(observation, lanchero,
                                (balsa["x"], balsa["y"], balsa["z"]),
@@ -721,10 +729,13 @@ def decide(observation: dict, memory: dict) -> dict:
                     if not conduc.get("crawling", False):
                         action = _key(observation, conduc, "c",
                                       "conduc-crawl-clear-balsa", memory)
-                        if action:
-                            return {"action": action,
-                                    "summary": "CONDUC crawling clear of BALSA",
-                                    "memory": memory}
+                        # Key acknowledgement only means the bridge queued C;
+                        # the actor state can take another observation to show
+                        # the stance change. Do not issue any movement while
+                        # still exposed, even during the key reissue cooldown.
+                        return {"action": action,
+                                "summary": "CONDUC crawling clear of BALSA",
+                                "memory": memory}
                     action = _safe_move(
                         observation, conduc, CONDUC_CLEAR_POINT,
                         "conduc-clearing-balsa", memory, radius=85.0)
@@ -835,6 +846,15 @@ def decide(observation: dict, memory: dict) -> dict:
     if not deposit.get("completed"):
         landing = (deposit["x"], deposit["y"] - 100.0, deposit["z"])
         if not _boarded(artific, balsa) and _distance(artific, deposit) <= 250.0:
+            if (not memory.get("bomb_started") and
+                    not artific.get("planting_bomb", False) and
+                    not artific.get("crawling", False)):
+                action = _key(observation, artific, "c",
+                              "artific-crawl-at-deposito", memory)
+                # Wait for crawling telemetry before cursor or bomb actions.
+                return {"action": action,
+                        "summary": "ARTIFIC crawling at DEPOSITO",
+                        "memory": memory}
             if artific.get("planting_bomb"):
                 memory["bomb_started"] = True
             if not memory.get("bomb_started") and not memory.get("bomb_cursor_positioned"):
