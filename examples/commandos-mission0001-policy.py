@@ -33,6 +33,10 @@ CONDUC_CLEAR_POINT = (1360.0, 1325.0, 0.0)
 FERRY_CLEAR_DISTANCE = 45.0
 SOUTH_BANK = (248.321, 2141.08, 0.0)
 EXIT_POINT = (1863.0, 1193.0, 0.0)
+FOOT_EXIT_POINT = (-30.0, 1933.0, 0.0)
+# The bridge build recognizes X inside this exit marker even when the actor's
+# direct move has already brought it into the same navmesh cell.
+FOOT_EXIT_APPROACH_POINT = FOOT_EXIT_POINT
 TRUCK_FERRY_DOCK = (1763.0, 1193.0, 0.0)
 # Native route diagnostics use this interior road point as the first verified
 # truck order before sending CAMION toward the extraction approach.
@@ -303,7 +307,8 @@ def _route_safety_score(probe: dict, hostiles: list[dict]) -> float:
 
 def _safe_move(observation: dict, actor: dict,
                center: tuple[float, float, float], tag: str, memory: dict,
-               radius: float = 75.0) -> dict | None:
+               radius: float = 75.0,
+               completion_distance: float = BOARD_DISTANCE) -> dict | None:
     """Probe nearby foot targets and move to the reachable route with least threat exposure."""
     if actor.get("dead") or actor.get("extracted"):
         return None
@@ -330,7 +335,7 @@ def _safe_move(observation: dict, actor: dict,
             return None
     else:
         memory.pop("safe_move_motion", None)
-    if _distance(actor, center) <= BOARD_DISTANCE:
+    if _distance(actor, center) <= completion_distance:
         memory.pop("safe_move", None)
         return None
     candidates = _stand_candidates(center, radius, observation.get("map_size"))
@@ -403,7 +408,10 @@ def _evasion_center(actor: dict, observation: dict,
     if not threats:
         return None
     closest_threat = min(_distance(actor, item) for item in threats)
-    critical_health = int(actor.get("health", 100)) <= 50
+    # The adapter's live Commandos telemetry uses `hp`; synthetic policy
+    # fixtures and some game adapters use `health`. Accept both so an injured
+    # actor actually switches to evasive movement under direct fire.
+    critical_health = int(actor.get("health", actor.get("hp", 100))) <= 50
     if closest_threat <= 280.0 and not critical_health:
         return None
     actor_map_y = actor["y"] * 9.0 / 14.0 - actor.get("z", 0.0)
@@ -432,10 +440,23 @@ def decide(observation: dict, memory: dict) -> dict:
         return {"done": "success", "summary": "mission 0001 complete", "memory": memory}
     message = str(observation.get("message", "")).upper()
     if "OBJECTIVES COMPLETE" in message and "PRESS X" in message:
+        team_all = [actor for actor in observation.get("actors", [])
+                    if actor.get("controllable") and not actor.get("vehicle")]
+        if any(actor.get("dead") for actor in team_all):
+            return {"done": "failure",
+                    "summary": "mission 0001 extraction blocked by a dead commando",
+                    "memory": memory}
+        team = [actor for actor in observation.get("actors", [])
+                if actor.get("controllable") and not actor.get("vehicle") and
+                not actor.get("dead")]
+        if team and all(actor.get("extracted") for actor in team):
+            return {"done": "success",
+                    "summary": "mission 0001 objectives complete and team extracted",
+                    "memory": memory}
         exit_actors = _actors(observation)
         exit_truck = exit_actors.get("CAMION")
         exit_driver = exit_actors.get("CONDUC")
-        command = exit_actors.get("COMANDO")
+        exit_order = ("COMANDO", "FRANCOT", "ARTIFIC", "LANCHERO", "CONDUC")
         if (exit_truck and exit_driver and
                 _drive_vehicle(exit_driver, exit_truck, EXIT_POINT) and
                 not exit_truck.get("extracted") and
@@ -446,28 +467,38 @@ def decide(observation: dict, memory: dict) -> dict:
             return {"action": action,
                     "summary": "CAMION reaching the exact mission exit",
                     "memory": memory}
-        if command and not command.get("dead"):
-            command_distance = _distance(command, EXIT_POINT)
-            if command.get("extracted"):
-                return {"action": None,
-                        "summary": "waiting for mission-complete confirmation",
+        command = next((exit_actors.get(token) for token in exit_order
+                        if exit_actors.get(token) and
+                        not exit_actors[token].get("dead") and
+                        not exit_actors[token].get("extracted")), None)
+        if command:
+            if command.get("boarded"):
+                action = _key(observation, command, "x",
+                              f"objective-exit-disembark-{command['token']}",
+                              memory)
+                return {"action": action,
+                        "summary": f"{command['token']} leaving its vehicle at the exit",
                         "memory": memory}
             if command.get("moving") or command.get("extracting"):
                 return {"action": None,
-                        "summary": "COMANDO moving to the mission exit",
+                        "summary": f"{command['token']} moving to the mission exit",
                         "memory": memory}
-            context = ("objective-exit-confirm" if
-                       command_distance <= TRUCK_EXIT_RADIUS else
-                       "objective-exit-route")
-            action = _key(observation, command, "x", context, memory)
-            if action:
-                if action.get("type") == "key":
-                    memory["objective_exit_route_started"] = True
+            exit_point = (FOOT_EXIT_POINT if command["token"] in
+                          ("COMANDO", "FRANCOT") else EXIT_POINT)
+            command_distance = _distance(command, exit_point)
+            if command_distance > 65.0:
+                action = _move(observation, command, exit_point,
+                               f"objective-exit-position-{command['token']}",
+                               memory, tolerance=45.0,
+                               retarget_while_moving=True)
                 return {"action": action,
-                        "summary": ("confirming completed mission objectives" if
-                                    context == "objective-exit-confirm" else
-                                    "COMANDO routing to the mission exit"),
+                        "summary": f"{command['token']} approaching the foot exit",
                         "memory": memory}
+            action = _key(observation, command, "x",
+                          f"objective-exit-confirm-{command['token']}", memory)
+            return {"action": action,
+                    "summary": f"{command['token']} entering the mission exit",
+                    "memory": memory}
         return {"action": None,
                 "summary": "waiting for mission-complete confirmation",
                 "memory": memory}
@@ -857,11 +888,12 @@ def decide(observation: dict, memory: dict) -> dict:
                 elif _distance(conduc, TRUCK_ROUTE_POINT) <= 45.0:
                     memory["conduc_approach_done"] = True
                 elif not conduc.get("moving"):
-                    action = _move(observation, conduc, TRUCK_ROUTE_POINT,
-                                   "conduc-to-next-camion-route-point", memory,
-                                   tolerance=45.0)
+                    action = _safe_move(
+                        observation, conduc, TRUCK_ROUTE_POINT,
+                        "conduc-to-next-camion-route-point", memory,
+                        radius=90.0, completion_distance=45.0)
                     return {"action": action,
-                            "summary": "CONDUC moving to the next CAMION route point",
+                            "summary": "CONDUC routing safely to the next CAMION waypoint",
                             "memory": memory}
                 else:
                     return {"action": None,
