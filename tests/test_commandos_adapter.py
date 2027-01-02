@@ -135,6 +135,68 @@ class CommandosAdapterTelemetryTests(unittest.TestCase):
         self.assertEqual(trace["actors"]["BALSA"]["position"],
                          [1154.0, 1127.8, 0.0])
 
+
+    def test_move_accepts_minimap_recenter_that_makes_target_visible(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            adapter = MODULE.CommandosAdapter(temporary, timeout_seconds=0.2,
+                                               max_state_age_seconds=2)
+            state = {
+                "actors": [{"index": 0, "token": "CONDUC", "dead": False,
+                            "controllable": True}],
+                "selected": 0, "camera": [914.0, 100.0, 1.0],
+                "viewport": [1920, 1080], "map_size": [1828, 1490],
+            }
+            actions = []
+            def observe():
+                return state
+            def act(action):
+                actions.append(action)
+                if len(actions) == 1:
+                    state["camera"] = [914.0, 799.0, 1.0]
+                return {"status": "queued"}
+            adapter.observe = observe
+            adapter.act = act
+
+            result = MODULE.CommandosAdapter.act(
+                adapter, {"type": "move_to", "actor": 0,
+                          "x": 1200.0, "y": 2000.0, "z": 0.0})
+
+            self.assertEqual(result, {"status": "queued"})
+            self.assertEqual(len(actions), 2)
+            self.assertTrue(all(action["type"] == "click" for action in actions))
+
+    def test_fast_move_uses_fast_click_after_minimap_recenter(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            adapter = MODULE.CommandosAdapter(temporary, timeout_seconds=0.2,
+                                               max_state_age_seconds=2)
+            state = {
+                "actors": [{"index": 0, "token": "LANCHERO", "dead": False,
+                            "controllable": True}],
+                "selected": 0, "camera": [914.0, 100.0, 1.0],
+                "viewport": [1920, 1080], "map_size": [1828, 1490],
+            }
+            actions = []
+
+            def observe():
+                return state
+
+            def act(action):
+                actions.append(action)
+                if len(actions) == 1:
+                    state["camera"] = [914.0, 799.0, 1.0]
+                return {"status": "queued"}
+
+            adapter.observe = observe
+            adapter.act = act
+            result = MODULE.CommandosAdapter.act(
+                adapter, {"type": "move_to", "actor": 0,
+                          "x": 1200.0, "y": 2000.0, "z": 0.0,
+                          "fast": True})
+
+            self.assertEqual(result, {"status": "queued"})
+            self.assertEqual([action["type"] for action in actions],
+                             ["click", "fast_click"])
+
     def test_menu_state_with_empty_mission_is_valid(self) -> None:
         text = state_text(planting_bomb=False, extracting=False)
         text = text.replace("screen|6", "screen|1").replace("mission|1", "mission|")
