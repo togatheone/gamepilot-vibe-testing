@@ -137,8 +137,8 @@ class Mission0001PolicyTests(unittest.TestCase):
         by_token["CONDUC"].update(weapons=["PISTOLA", "CUCHILLO"],
                                   ammo={"PISTOLA": -1, "CUCHILLO": -1},
                                   current_weapon="PISTOLA")
-        actors.append({"index": 90, "token": "BAP1_DEPOSITO", "x": 700.0,
-                       "y": 700.0, "z": 0.0, "hostile": True, "dead": False,
+        actors.append({"index": 90, "token": "BAP1_DEPOSITO", "x": 300.0,
+                       "y": 2200.0, "z": 0.0, "hostile": True, "dead": False,
                        "attacking": True, "attack_target": 3})
 
         result = POLICY.decide(observation(selected=3, actors=actors), {})
@@ -188,6 +188,70 @@ class Mission0001PolicyTests(unittest.TestCase):
             observation(selected=3, actors=actors), by_token["CONDUC"], {})
 
         self.assertEqual(action, {"type": "attack", "actor": 3, "target": 91})
+
+    def test_conduc_attacks_an_imminent_hostile_before_first_shot(self) -> None:
+        actors = observation()["actors"]
+        by_token = {item["token"]: item for item in actors}
+        by_token["CONDUC"].update(weapons=["PISTOLA"], ammo={"PISTOLA": -1},
+                                  current_weapon="PISTOLA")
+        actors.append({"index": 90, "token": "CLOSE_GUARD", "x": 350.0,
+                       "y": 2160.0, "z": 0.0, "health": 100,
+                       "hostile": True, "dead": False, "attacking": False,
+                       "attack_target": -1, "attack_weapon": "PISTOLA"})
+
+        action = POLICY._defensive_attack(
+            observation(selected=3, actors=actors), by_token["CONDUC"], {})
+
+        self.assertEqual(action, {"type": "attack", "actor": 3, "target": 90})
+
+    def test_distant_active_fire_produces_an_evasion_point_away_from_attackers(self) -> None:
+        actors = observation()["actors"]
+        by_token = {item["token"]: item for item in actors}
+        by_token["CONDUC"].update(x=1200.0, y=1200.0)
+        actors.append({"index": 90, "token": "MACHINE_GUNNER", "x": 1700.0,
+                       "y": 1200.0, "z": 0.0, "health": 40,
+                       "hostile": True, "dead": False, "attacking": True,
+                       "attack_target": 3, "attack_weapon": "METRALLETA"})
+
+        target = POLICY._evasion_center(
+            by_token["CONDUC"], observation(actors=actors))
+
+        self.assertIsNotNone(target)
+        self.assertLess(target[0], by_token["CONDUC"]["x"])
+        self.assertGreaterEqual(target[0], 0.0)
+        self.assertLessEqual(target[0], 1828.0)
+
+    def test_distant_active_fire_issues_evasion_move_without_waiting_for_navmesh_probe(self) -> None:
+        actors = observation()["actors"]
+        by_token = {item["token"]: item for item in actors}
+        by_token["CONDUC"].update(x=1200.0, y=1200.0)
+        actors.append({"index": 90, "token": "MACHINE_GUNNER", "x": 1700.0,
+                       "y": 1200.0, "z": 0.0, "health": 40,
+                       "hostile": True, "dead": False, "attacking": True,
+                       "attack_target": 3, "attack_weapon": "METRALLETA"})
+
+        result = POLICY.decide(observation(selected=3, actors=actors), {})
+
+        self.assertEqual(result["action"]["type"], "move_to")
+        self.assertLess(result["action"]["x"], by_token["CONDUC"]["x"])
+        self.assertIn("evading", result["summary"])
+
+    def test_critical_health_evades_a_close_attacker_instead_of_returning_fire(self) -> None:
+        actors = observation()["actors"]
+        by_token = {item["token"]: item for item in actors}
+        by_token["CONDUC"].update(x=1200.0, y=1200.0, health=40,
+                                  weapons=["PISTOLA"], ammo={"PISTOLA": -1},
+                                  current_weapon="PISTOLA")
+        actors.append({"index": 90, "token": "CLOSE_MG", "x": 1300.0,
+                       "y": 1200.0, "z": 0.0, "health": 40,
+                       "hostile": True, "dead": False, "attacking": True,
+                       "attack_target": 3, "attack_weapon": "METRALLETA"})
+
+        result = POLICY.decide(observation(selected=3, actors=actors), {})
+
+        self.assertEqual(result["action"]["type"], "move_to")
+        self.assertLess(result["action"]["x"], by_token["CONDUC"]["x"])
+        self.assertIn("evading", result["summary"])
 
     def test_starts_mission_0001_from_title_with_retryable_menu_input(self) -> None:
         memory: dict = {}
