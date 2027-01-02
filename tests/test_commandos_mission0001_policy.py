@@ -132,6 +132,22 @@ class Mission0001PolicyTests(unittest.TestCase):
         self.assertEqual(result["type"], "probe_paths")
         self.assertEqual(result["actor"], 2)
 
+    def test_conduc_defends_against_a_hostile_attacking_him(self) -> None:
+        actors = observation()["actors"]
+        by_token = {item["token"]: item for item in actors}
+        by_token["CONDUC"].update(weapons=["PISTOLA", "CUCHILLO"],
+                                  ammo={"PISTOLA": -1, "CUCHILLO": -1},
+                                  current_weapon="PISTOLA")
+        actors.append({"index": 90, "token": "BAP1_DEPOSITO", "x": 700.0,
+                       "y": 700.0, "z": 0.0, "hostile": True, "dead": False,
+                       "attacking": True, "attack_target": 3})
+
+        result = POLICY.decide(observation(selected=3, actors=actors), {})
+
+        self.assertEqual(result["action"],
+                         {"type": "attack", "actor": 3, "target": 90})
+        self.assertIn("defending", result["summary"])
+
     def test_starts_mission_0001_from_title_with_retryable_menu_input(self) -> None:
         memory: dict = {}
         result = POLICY.decide(observation(mission=0, screen=0), memory)
