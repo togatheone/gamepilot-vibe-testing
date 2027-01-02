@@ -92,3 +92,8 @@ La policy pasa **66 pruebas**, pero la misión 0001 aún no está completada. Un
 ### Validación en vivo más reciente de la misión 0001
 
 La policy y la suite de regresión ahora tienen 68 pruebas unitarias aprobadas. En la ejecución 064 en Ruzu, avanzar agachado antes del primer desplazamiento expuesto permitió que CONDUC llegara al CAMION y subiera; el camión inició la ruta de extracción. La ejecución aún falló: CONDUC y CAMION fueron destruidos antes de completar la extracción. La misión 0001 todavía no está aprobada. Consulta el [informe de las ejecuciones 060–064](docs/commandos-mission0001-gamepilot-runs-060-064.md).
+
+
+## Última actualización de GamePilot en la misión 0001 (2027-01-02)
+
+La suite local completa pasó **73 pruebas**. La ejecución 074 todavía falló tras 338 decisiones: CONDUC recibió mucho daño entre la orden de agacharse y la confirmación de postura de la telemetría. La política ahora espera esa confirmación antes de emitir rutas o acciones de bomba, incluso durante el intervalo de repetición de la tecla. Este cambio aún no se ha validado en una nueva ejecución en vivo en Ruzu; la misión sigue sin completarse. Consulta [el informe de la ejecución 074](docs/commandos-mission0001-gamepilot-run-074-and-crawl-ack.md).
