@@ -76,5 +76,10 @@ La ejecución 054 llegó al punto de encuentro del ferry, pero el piloto se atas
 
 ## Validación en vivo más reciente (2027-01-02)
 
-La policy de la misión 0001 ahora se reanuda a partir de la telemetría del conductor y mantiene la conducción del camión por delante del combate mientras CONDUC está en CAMION. La suite pasa **65 pruebas**. La ejecución en vivo 057 llegó a `BALSA returning for ARTIFIC` tras 349 decisiones y 12 acciones, pero alcanzó el límite de 45 segundos. La misión aún no está completada. Detalles: [ejecuciones 055–057](docs/commandos-mission0001-gamepilot-runs-055-057.md).
+La policy de la misión 0001 ahora se reanuda a partir de la telemetría del conductor y mantiene la conducción del camión por delante del combate mientras CONDUC está en CAMION. La suite pasa **65 pruebas**. La ejecución en vivo 057 llegó a `BALSA returning for ARTIFIC` tras 349 decisiones y 12 acciones, pero alcanzó el límite de 45 segundos. La misión aún no está completada. Detalles: [ejecuciones 055–057](docs/commandos-mission0001-gamepilot-runs-055-058.md).
+
+## Validación en vivo más reciente (2027-01-02)
+
+La policy de la misión 0001 se reanuda desde la telemetría del conductor y mantiene la conducción del camión por delante del combate mientras CONDUC está en CAMION. La suite pasa **66 pruebas**. La ejecución 058 colocó la carga en DEPOSITO y llevó a ARTIFIC de vuelta en la balsa, pero el runtime terminó con `complete` y `failed` activos después de la muerte de los comandos: fue un fallo, no una victoria. La policy ahora prioriza `failed`. Detalles: [ejecuciones 055–058](docs/commandos-mission0001-gamepilot-runs-055-058.md).
+
 
