@@ -52,9 +52,7 @@ When asking an AI to help with a run, share the adapter contract, relevant polic
 
 The adapter also reads per-actor `planting_bomb` and `extracting` states. Compact traces include ARTIFIC, FRANCOT, CAMION, and every mission objective with completion and interaction flags. These signals support policies for bomb objectives and extraction; the included Commandos policy still covers mission 0000 only.
 
-`examples/commandos-mission0001-policy.py` is an experimental first policy for mission 0001. It uses authored waypoints to intercept CAMION, probes nearby navmesh routes to reduce hostile exposure, ferries ARTIFIC to DEPOSITO, places the charge, and plans extraction using ordinary SDL inputs. The local suite has 39 tests across the two mission 0001 policies and adapter, covering transitions, vehicle telemetry, restart recovery, and fatal-state reporting. `commandos-mission0001-boat-capture-probe.py` separately tests a BALSA–CAMION rendezvous using the port's observed landing point and foot waypoint. In recent live Ruzu runs, CONDUC crossed the river but arrived after the truck had passed; patrols killed him. GamePilot has not completed mission 0001.
-
-The trace now records CAMION's angle, the world-space entry point for seat 0, and CONDUC's current distance to that seat. In Ruzu runs 008 and 009, the distance grew as the truck advanced and the capture still failed. In run 012, the probe chased the moving seat, but CONDUC reached that phase with 10 HP and died on the next observation, 492.9 units from the seat. Run 014 failed after reaching the mission. Run 015 tested the earlier truck waypoint but still failed when CONDUC remained on a stale movement order. Run 016 then passed the CAMION-capture subgoal: after 222 steps and 21 actions, CONDUC was observed aboard CAMION with 10 HP. The policy now switches to dynamic interception while CONDUC is still moving if the truck enters a 280-unit radius. The remaining mission objectives and full-mission completion are unverified.
+`examples/commandos-mission0001-policy.py` is an experimental first policy for mission 0001. It uses authored waypoints to intercept CAMION, probes nearby navmesh routes to reduce hostile exposure, ferries ARTIFIC to DEPOSITO, places the charge, and plans extraction using ordinary SDL inputs. Twenty-four unit tests cover its main transitions, including duplicate vehicle telemetry, restart recovery, movement-aware boarding, and fatal-state reporting. Live Ruzu runs ferried CONDUC across the river, but the navmesh returned no reachable truck approach from the landing point and active patrols killed him. The policy now stops with a failure result when a required actor dies; full-mission completion remains unverified.
 
 ## Included examples
 
@@ -62,7 +60,6 @@ The trace now records CAMION's angle, the world-space entry point for seat 0, an
 - `grid-collect-game.py`: a small self-contained game with a key and an exit.
 - `commandos-mission0000-policy.py` and `commandos-sdmc-adapter.py`: a real-game integration example for one specific port.
 - `commandos-mission0001-policy.py`: experimental mission strategy, not yet validated in a full emulator run.
-- `commandos-mission0001-boat-capture-probe.py`: experimental BALSA–CAMION interception probe; live test still fails.
 - `template.json`: starter visual plan.
 - `authoring-checklist.pt-BR.md`: policy authoring checklist.
 
