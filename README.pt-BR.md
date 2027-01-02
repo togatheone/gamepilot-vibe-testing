@@ -85,3 +85,8 @@ A policy da missão 0001 retoma pelo estado real do motorista e mantém a direç
 
 A policy passa em **66 testes**, mas a missão 0001 ainda não foi concluída. Uma rodada limpa capturou CAMION; em seguida, a telemetria mostrou CONDUC fora do veículo e o caminhão parado após a primeira ordem de direção. O fogo inimigo encerrou o teste. A policy também passou a tratar o sinal nativo `failed` como prioritário quando aparece junto a `complete`. Detalhes: [rodadas 055–059](docs/commandos-mission0001-gamepilot-runs-055-059.md).
 
+
+
+### Validação ao vivo mais recente da missão 0001
+
+A policy e a suíte de regressão agora têm 68 testes unitários aprovados. Na execução 064 no Ruzu, rastejar antes do primeiro deslocamento exposto permitiu que CONDUC chegasse ao CAMION e embarcasse; o caminhão iniciou a rota de extração. A execução ainda falhou: CONDUC e CAMION foram destruídos antes de concluir a extração. A missão 0001 ainda não foi aprovada. Consulte o [relatório das execuções 060–064](docs/commandos-mission0001-gamepilot-runs-060-064.md).
