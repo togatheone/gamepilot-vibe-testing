@@ -71,5 +71,6 @@ El adaptador visual usa comparación local de imágenes e input de escritorio. E
 
 ## Actualización: ejecución 054 de Commandos, misión 0001
 
-La ejecución 054 llegó al punto de encuentro del ferry, pero el piloto se atascó antes de que CONDUC desembarcara y no completó la misión. Encontramos dos causas: las órdenes defensivas podían adelantarse mientras CONDUC estaba a bordo de BALSA, y la telemetría podía seleccionar una entrada duplicada de BALSA en `(0, 0)`. La policy ahora omite esas órdenes durante el trayecto y el adaptador selecciona la BALSA más cercana a LANCHERO. Añadimos una prueba de regresión para el registro duplicado. Pasan las 60 pruebas; estos cambios aún necesitan una nueva ejecución en vivo en Ruzu. Consulta [el informe de la ejecución 054](docs/commandos-mission0001-gamepilot-run-054-followup.md).
+La ejecución 054 llegó al punto de encuentro del ferry, pero el piloto se atascó antes de que CONDUC desembarcara y no completó la misión. Encontramos dos causas: las órdenes defensivas podían adelantarse mientras CONDUC estaba a bordo de BALSA, y la telemetría podía seleccionar una entrada duplicada de BALSA en `(0, 0)`. La policy ahora omite esas órdenes durante el trayecto y el adaptador selecciona la BALSA más cercana a LANCHERO. Añadimos una prueba de regresión para el registro duplicado. Pasan las 61 pruebas; estos cambios aún necesitan una nueva ejecución en vivo en Ruzu. Consulta [el informe de la ejecución 054](docs/commandos-mission0001-gamepilot-run-054-followup.md).
+
 
