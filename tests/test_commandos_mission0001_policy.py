@@ -443,6 +443,31 @@ class Mission0001PolicyTests(unittest.TestCase):
         self.assertIn("returning south", second["summary"])
         self.assertTrue(memory["balsa_return_started"])
 
+    def test_disembarks_conduc_from_balsa_even_when_hostiles_attack(self) -> None:
+        actors = observation()["actors"]
+        by_token = {item["token"]: item for item in actors}
+        by_token["LANCHERO"].update(
+            x=POLICY.INTERCEPT[0], y=POLICY.INTERCEPT[1], boarded=True,
+            boarded_vehicle=10, moving=False)
+        by_token["BALSA"].update(
+            x=POLICY.INTERCEPT[0], y=POLICY.INTERCEPT[1], driver=1)
+        by_token["CONDUC"].update(
+            x=POLICY.INTERCEPT[0], y=POLICY.INTERCEPT[1], boarded=True,
+            boarded_vehicle=10, weapons=["PISTOLA"],
+            ammo={"PISTOLA": -1}, current_weapon="PISTOLA")
+        actors.append({"index": 90, "token": "BAP1_DEPOSITO",
+                       "x": 1160.0, "y": 1130.0, "z": 0.0,
+                       "hostile": True, "dead": False, "attacking": True,
+                       "attack_target": 3})
+        state = observation(selected=1, actors=actors)
+        memory: dict = {}
+
+        first = POLICY.decide(state, memory)
+        self.assertEqual(first["action"], {"type": "select_actor", "actor": 3})
+        second = POLICY.decide(observation(selected=3, actors=actors), memory)
+        self.assertEqual(second["action"], {"type": "key", "key": "x"})
+        self.assertIn("disembarking", second["summary"])
+
     def test_boards_artific_back_on_balsa_after_bomb_planting(self) -> None:
         actors = observation()["actors"]
         by_token = {item["token"]: item for item in actors}
