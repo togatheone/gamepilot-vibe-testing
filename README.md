@@ -52,14 +52,14 @@ When asking an AI to help with a run, share the adapter contract, relevant polic
 
 The adapter also reads per-actor `planting_bomb` and `extracting` states. Compact traces include ARTIFIC, FRANCOT, CAMION, and every mission objective with completion and interaction flags. These signals support policies for bomb objectives and extraction; the included Commandos policy still covers mission 0000 only.
 
-`examples/commandos-mission0001-policy.py` is an experimental first policy for mission 0001. It uses authored waypoints to intercept CAMION, probes nearby navmesh routes to reduce hostile exposure, ferries ARTIFIC to DEPOSITO, places the charge, and plans extraction using ordinary SDL inputs. Twenty-four unit tests cover its main transitions, including duplicate vehicle telemetry, restart recovery, movement-aware boarding, and fatal-state reporting. Live Ruzu runs ferried CONDUC across the river, but the navmesh returned no reachable truck approach from the landing point and active patrols killed him. The policy now stops with a failure result when a required actor dies; full-mission completion remains unverified.
+`examples/commandos-mission0001-policy.py` is an experimental first policy for mission 0001. It uses ordinary SDL inputs to ferry CONDUC, intercept CAMION, and plan the explosive and extraction objectives. All 41 unit tests pass. Isolated Ruzu run018 confirmed CAMION capture, then failed when LANCHERO crossed hostile territory to retrieve ARTIFIC. Full-mission completion, repeatability, and Switch hardware remain unverified. See [`docs/commandos-mission0001-gamepilot-run-014.md`](docs/commandos-mission0001-gamepilot-run-014.md) for the run history.
 
 ## Included examples
 
 - `plugin-demo.py`: minimal local policy contract.
 - `grid-collect-game.py`: a small self-contained game with a key and an exit.
 - `commandos-mission0000-policy.py` and `commandos-sdmc-adapter.py`: a real-game integration example for one specific port.
-- `commandos-mission0001-policy.py`: experimental mission strategy, not yet validated in a full emulator run.
+- `commandos-mission0001-policy.py`: experimental mission strategy; run018 confirmed CAMION capture, but the full mission remains unverified.
 - `template.json`: starter visual plan.
 - `authoring-checklist.pt-BR.md`: policy authoring checklist.
 
