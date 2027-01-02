@@ -101,3 +101,7 @@ The complete local suite passes **73 tests**. Run 074 still failed after 338 dec
 ## Commandos mission 0001 update (2027-01-02)
 
 The experimental GamePilot policy now sends CAMION first to the native diagnostic's interior route waypoint `(960, 800)`. The full local suite passes **76 tests**. Live run 082 could not validate the route because the bridge timed out acknowledging command 4 during menu startup; mission completion remains unverified. [Run 082 details](docs/commandos-mission0001-gamepilot-run-082-safe-truck-route-point.md).
+
+## Live Commandos test — run 083
+
+Run 083 entered mission 0001 but failed during the moving CAMION intercept: hostile fire reduced the truck to 30 HP before CONDUC boarded. The new `(960, 800)` driving waypoint was not reached or validated. The 76-test suite passes. [Run 083 report](docs/commandos-mission0001-gamepilot-run-083-live-intercept-failure.md).
