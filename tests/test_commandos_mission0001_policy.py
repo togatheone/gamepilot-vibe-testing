@@ -76,6 +76,14 @@ class Mission0001PolicyTests(unittest.TestCase):
         self.assertEqual(result["action"], {"type": "key", "key": "Down"})
         self.assertIsNone(result.get("done"))
 
+    def test_leaves_wrong_mission_briefing_before_starting(self) -> None:
+        memory: dict = {}
+        result = POLICY.decide(observation(mission=0, screen=5), memory)
+        self.assertEqual(result["action"], {"type": "key", "key": "Escape"})
+        self.assertIn("returning to mission selection", result["summary"])
+        result = POLICY.decide(observation(mission=0, screen=1), memory)
+        self.assertEqual(result["action"], {"type": "key", "key": "Down"})
+
     def test_resolves_duplicate_balsa_to_vehicle_near_lanchero(self) -> None:
         state = observation()
         state["actors"][-2]["vehicle"] = True
@@ -139,14 +147,36 @@ class Mission0001PolicyTests(unittest.TestCase):
 
         confirmed = POLICY.decide(observation(selected=3, actors=actors), memory)
         self.assertTrue(memory["conduc_captured_camion"])
+        self.assertIsNone(confirmed["action"])
+        confirmed = POLICY.decide(observation(selected=3, actors=actors), memory)
+        self.assertEqual(confirmed["action"]["type"], "move_to")
+        self.assertEqual((confirmed["action"]["x"], confirmed["action"]["y"]),
+                         POLICY.TRUCK_DRIVE_ROUTE_POINT[:2])
+        by_token["CAMION"].update(x=1360.0, moving=True)
+        confirmed = POLICY.decide(observation(selected=3, actors=actors), memory)
         self.assertTrue(memory["truck_exit_started"])
         self.assertEqual(confirmed["action"]["type"], "move_to")
+        self.assertEqual((confirmed["action"]["x"], confirmed["action"]["y"]),
+                         POLICY.EXIT_POINT[:2])
 
         by_token["CONDUC"].update(boarded=False, boarded_vehicle=-1)
         by_token["CAMION"].update(vehicle_driver=-1)
         result = POLICY.decide(observation(selected=3, actors=actors), memory)
         self.assertTrue(memory["conduc_captured_camion"])
         self.assertNotIn("boarding CAMION", result["summary"])
+
+    def test_reboards_camion_if_drive_order_drops_conduc_to_ground(self) -> None:
+        actors = observation()["actors"]
+        by_token = {item["token"]: item for item in actors}
+        by_token["CONDUC"].update(x=1300.0, y=1250.0)
+        by_token["CAMION"].update(x=1300.0, y=1250.0)
+        memory = {"conduc_captured_camion": True,
+                  "truck_drive_route_started": True,
+                  "truck_drive_route_order_sent": True}
+        result = POLICY.decide(observation(selected=3, actors=actors), memory)
+        self.assertEqual(result["action"], {"type": "key", "key": "x"})
+        self.assertIn("reboarding CAMION", result["summary"])
+        self.assertEqual(memory["conduc_capture_confirmations"], 0)
 
     def test_recognizes_conduc_already_ferried_after_restart(self) -> None:
         actors = observation()["actors"]
@@ -317,14 +347,26 @@ class Mission0001PolicyTests(unittest.TestCase):
         by_token["CONDUC"].update(boarded=True, boarded_vehicle=11)
         by_token["CAMION"].update(vehicle_driver=3)
         result = next_action()
+        self.assertIsNone(result["action"])
+        self.assertIn("confirming", result["summary"])
+        result = next_action()
         self.assertEqual(result["action"]["type"], "move_to")
         self.assertEqual(result["action"]["actor"], 3)
+        self.assertEqual((result["action"]["x"], result["action"]["y"]),
+                         POLICY.TRUCK_DRIVE_ROUTE_POINT[:2])
+        by_token["CAMION"].update(x=1460.0, y=1212.0, moving=True)
+        result = next_action()
+        self.assertEqual((result["action"]["x"], result["action"]["y"]),
+                         POLICY.EXIT_POINT[:2])
         self.assertTrue(memory["truck_exit_started"])
 
-        # The ferry is already south and can now collect ARTIFIC.
+        # Keep CONDUC selected until the exit route is completed.
         by_token["LANCHERO"].update(x=248.321, y=2141.08, moving=False)
         by_token["BALSA"].update(x=248.321, y=2141.08, moving=False)
-        by_token["CAMION"].update(x=1400.0, y=1212.0, moving=True)
+        result = next_action()
+        self.assertIsNone(result["action"])
+        self.assertIn("waiting for CAMION", result["summary"])
+        by_token["CAMION"].update(x=1863.0, y=1193.0, moving=False)
         result = next_action()
         self.assertEqual(result["action"], {"type": "key", "key": "x"})
 
@@ -373,7 +415,8 @@ class Mission0001PolicyTests(unittest.TestCase):
         ]
         result = next_action()
         self.assertEqual(result["action"]["type"], "move_to")
-        by_token["ARTIFIC"].update(x=1400.0, y=1212.0)
+        by_token["ARTIFIC"].update(x=POLICY.EXIT_POINT[0],
+                                   y=POLICY.EXIT_POINT[1])
         state["path_probes"] = []
         result = next_action()
         self.assertEqual(result["action"], {"type": "key", "key": "x"})
@@ -437,9 +480,69 @@ class Mission0001PolicyTests(unittest.TestCase):
         state = observation(selected=3, actors=actors)
         state["objectives"][0]["completed"] = True
         result = POLICY.decide(state, {})
+        self.assertIsNone(result["action"])
+        self.assertIn("confirming", result["summary"])
+        result = POLICY.decide(state, result["memory"])
         self.assertEqual(result["action"]["type"], "move_to")
         self.assertEqual(result["action"]["actor"], 3)
-        self.assertEqual((result["action"]["x"], result["action"]["y"]), (1863.0, 1193.0))
+        self.assertEqual((result["action"]["x"], result["action"]["y"]),
+                         POLICY.TRUCK_DRIVE_ROUTE_POINT[:2])
+        by_token["CAMION"].update(x=1300.0, y=1212.0, moving=True)
+        result = POLICY.decide(state, result["memory"])
+        self.assertEqual((result["action"]["x"], result["action"]["y"]),
+                         POLICY.EXIT_POINT[:2])
+
+    def test_ferries_artific_from_deposito_to_captured_truck(self) -> None:
+        actors = observation()["actors"]
+        by_token = {item["token"]: item for item in actors}
+        by_token["CONDUC"].update(boarded=True, boarded_vehicle=11)
+        by_token["CAMION"].update(x=1863.0, y=1193.0, vehicle_driver=3)
+        by_token["LANCHERO"].update(x=248.321, y=2141.08,
+                                    boarded=True, boarded_vehicle=10)
+        by_token["BALSA"].update(x=248.321, y=2141.08, driver=1)
+        by_token["ARTIFIC"].update(x=248.321, y=2141.08,
+                                   boarded=True, boarded_vehicle=10)
+        state = observation(selected=3, actors=actors)
+        state["objectives"][0]["completed"] = True
+        memory = {"conduc_captured_camion": True, "truck_exit_started": True,
+                  "truck_exit_order_time": 1.0, "truck_exit_arrived": True}
+
+        first = POLICY.decide(state, memory)
+        self.assertEqual(first["action"], {"type": "select_actor", "actor": 1})
+        state["selected"] = 1
+        second = POLICY.decide(state, memory)
+        self.assertEqual(second["action"]["type"], "move_to")
+        self.assertEqual((second["action"]["x"], second["action"]["y"]),
+                         POLICY.TRUCK_FERRY_DOCK[:2])
+
+        by_token["LANCHERO"].update(x=1763.0, y=1193.0, moving=False)
+        by_token["BALSA"].update(x=1763.0, y=1193.0, moving=False)
+        third = POLICY.decide(state, memory)
+        self.assertEqual(third["action"], {"type": "select_actor", "actor": 2})
+        state["selected"] = 2
+        third = POLICY.decide(state, memory)
+        self.assertEqual(third["action"], {"type": "key", "key": "x"})
+
+        by_token["ARTIFIC"].update(x=1763.0, y=1193.0,
+                                   boarded=False, boarded_vehicle=-1)
+        fourth = POLICY.decide(state, memory)
+        self.assertEqual(fourth["action"], {"type": "select_actor", "actor": 1})
+        state["selected"] = 1
+        fourth = POLICY.decide(state, memory)
+        self.assertEqual(fourth["action"]["type"], "move_to")
+        self.assertEqual(fourth["action"]["actor"], 1)
+        self.assertEqual((fourth["action"]["x"], fourth["action"]["y"]),
+                         POLICY.SOUTH_BANK[:2])
+
+        by_token["LANCHERO"].update(x=POLICY.SOUTH_BANK[0],
+                                    y=POLICY.SOUTH_BANK[1], moving=False)
+        by_token["BALSA"].update(x=POLICY.SOUTH_BANK[0],
+                                 y=POLICY.SOUTH_BANK[1], moving=False)
+        fifth = POLICY.decide(state, memory)
+        self.assertEqual(fifth["action"]["type"], "select_actor")
+        state["selected"] = 2
+        sixth = POLICY.decide(state, memory)
+        self.assertEqual(sixth["action"], {"type": "key", "key": "x"})
 
     def test_reports_mission_completion(self) -> None:
         result = POLICY.decide(observation(complete=True), {})
