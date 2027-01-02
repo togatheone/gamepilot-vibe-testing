@@ -52,14 +52,14 @@ When asking an AI to help with a run, share the adapter contract, relevant polic
 
 The adapter also reads per-actor `planting_bomb` and `extracting` states. Compact traces include ARTIFIC, FRANCOT, CAMION, and every mission objective with completion and interaction flags. These signals support policies for bomb objectives and extraction; the included Commandos policy still covers mission 0000 only.
 
-`examples/commandos-mission0001-policy.py` is an experimental first policy for mission 0001. It uses authored waypoints to intercept CAMION, probes nearby navmesh routes to reduce hostile exposure, ferries ARTIFIC to DEPOSITO, places the charge, and plans extraction using ordinary SDL inputs. Twenty-four unit tests cover its main transitions, including duplicate vehicle telemetry, restart recovery, movement-aware boarding, and fatal-state reporting. Live Ruzu runs ferried CONDUC across the river, but the navmesh returned no reachable truck approach from the landing point and active patrols killed him. The policy now stops with a failure result when a required actor dies; full-mission completion remains unverified.
+`examples/commandos-mission0001-policy.py` is an experimental policy for mission 0001. It uses authored waypoints, navmesh probes, vehicle capture, ferry transport, the DEPOSITO objective, and extraction through ordinary SDL inputs. Live Ruzu testing reached the objective and extraction phase, but losses prevented a clear; see the latest report below.
 
 ## Included examples
 
 - `plugin-demo.py`: minimal local policy contract.
 - `grid-collect-game.py`: a small self-contained game with a key and an exit.
 - `commandos-mission0000-policy.py` and `commandos-sdmc-adapter.py`: a real-game integration example for one specific port.
-- `commandos-mission0001-policy.py`: experimental mission strategy, not yet validated in a full emulator run.
+- `commandos-mission0001-policy.py`: experimental mission strategy with live emulator runs; no successful full clear yet.
 - `template.json`: starter visual plan.
 - `authoring-checklist.pt-BR.md`: policy authoring checklist.
 
@@ -87,26 +87,7 @@ The Commandos mission 0001 policy now resumes from live driver telemetry and kee
 
 The policy passes **66 tests**, but mission 0001 is not yet complete. A clean live run captured CAMION, then telemetry showed CONDUC outside it and the truck stationary after the first driving order; hostile fire ended the run. The policy now also treats the native `failed` flag as authoritative over a simultaneous `complete` flag. Details: [runs 055–059](docs/commandos-mission0001-gamepilot-runs-055-059.md).
 
+## Latest live validation (2027-01-02): runs 096–097
 
+GamePilot completed the DEPOSITO objective and extracted COMANDO, FRANCOT, and ARTIFIC in run 096, but LANCHERO and CONDUC died and CAMION was destroyed. The native result flags stayed unset, so the agent previously looped on the exit prompt. The policy now classifies that state as a failure instead of claiming a win or waiting forever. Run 097 confirmed the saved terminal state in one decision. The mission policy suite passes **64 tests**. Mission 0001 still needs a clean full clear with required commandos alive. See [runs 096–097](docs/commandos-mission0001-gamepilot-runs-096-097.md).
 
-### Latest Mission 0001 live validation
-
-The policy and regression suite now contain 68 passing unit tests. In Ruzu run 064, crawling before the first exposed move let CONDUC reach and board CAMION, and the truck started its extraction route. The run still failed: CONDUC and CAMION were destroyed before extraction completed. Mission 0001 is not yet passed. See the [060–064 run report](docs/commandos-mission0001-gamepilot-runs-060-064.md).
-
-
-## Latest Mission 0001 GamePilot update (2027-01-02)
-
-The complete local suite passes **73 tests**. Run 074 still failed after 338 decisions: CONDUC took heavy damage between the crawl command and telemetry confirming the stance. The policy now waits for confirmed crawling before route or bomb actions, including while the key command is in its reissue cooldown. This code change has not yet been validated in a new live Ruzu run; mission completion remains unverified. See [the run 074 report](docs/commandos-mission0001-gamepilot-run-074-and-crawl-ack.md).
-
-## Commandos mission 0001 update (2027-01-02)
-
-The experimental GamePilot policy now sends CAMION first to the native diagnostic's interior route waypoint `(960, 800)`. The full local suite passes **76 tests**. Live run 082 could not validate the route because the bridge timed out acknowledging command 4 during menu startup; mission completion remains unverified. [Run 082 details](docs/commandos-mission0001-gamepilot-run-082-safe-truck-route-point.md).
-
-## Live Commandos test — run 083
-
-Run 083 entered mission 0001 but failed during the moving CAMION intercept: hostile fire reduced the truck to 30 HP before CONDUC boarded. The new `(960, 800)` driving waypoint was not reached or validated. The 76-test suite passes. [Run 083 report](docs/commandos-mission0001-gamepilot-run-083-live-intercept-failure.md).
-
-
-## Live Commandos test — run 088
-
-The policy suite passes **82 tests**. Run 088 failed before the objective: enemy fire killed CONDUC while he approached CAMION, and DEPOSITO was not completed. The updated foot-commando exit handling therefore remains untested in live play. [Run 088 report](docs/commandos-mission0001-gamepilot-run-088-foot-exit-attempt.md).
