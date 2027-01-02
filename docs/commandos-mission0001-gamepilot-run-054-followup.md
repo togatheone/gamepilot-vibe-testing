@@ -12,5 +12,6 @@ Run 054 reached the authored ferry rendezvous near `(1155, 1128)` with CONDUC st
 
 ## Verification
 
-`python -m unittest discover -s tests` passed: 60 tests. The live emulator run 054 predates these follow-up changes, so the fix still needs a fresh Ruzu run. No full mission completion is claimed.
+`python -m unittest discover -s tests` passed: 61 tests, including a regression test that confirms hostile fire does not prevent CONDUC from disembarking BALSA. The live emulator run 054 predates these follow-up changes, so the fix still needs a fresh Ruzu run. No full mission completion is claimed.
+
 
