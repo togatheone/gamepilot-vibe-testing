@@ -76,5 +76,10 @@ Run 054 reached the ferry rendezvous, but the pilot stalled before disembarking 
 
 ## Latest live validation (2027-01-02)
 
-The Commandos mission 0001 policy now resumes from live driver telemetry and keeps truck driving ahead of combat actions while CONDUC is in CAMION. The suite passes **65 tests**. Live run 057 reached `BALSA returning for ARTIFIC` after 349 decisions and 12 actions, then hit its 45-second time budget. The mission is not complete yet. Details: [runs 055–057](docs/commandos-mission0001-gamepilot-runs-055-057.md).
+The Commandos mission 0001 policy now resumes from live driver telemetry and keeps truck driving ahead of combat actions while CONDUC is in CAMION. The suite passes **65 tests**. Live run 057 reached `BALSA returning for ARTIFIC` after 349 decisions and 12 actions, then hit its 45-second time budget. The mission is not complete yet. Details: [runs 055–057](docs/commandos-mission0001-gamepilot-runs-055-058.md).
+
+## Latest live validation (2027-01-02)
+
+The Commandos mission 0001 policy now resumes from live driver telemetry and keeps truck driving ahead of combat actions while CONDUC is in CAMION. The suite passes **66 tests**. Run 058 planted the DEPOSITO charge and ferried ARTIFIC toward CAMION, but the native runtime ended with both `complete` and `failed` set after the commandos died; this was a mission failure, not a win. The policy now gives `failed` precedence. Details: [runs 055–058](docs/commandos-mission0001-gamepilot-runs-055-058.md).
+
 
