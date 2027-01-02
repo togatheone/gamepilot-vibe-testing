@@ -57,3 +57,11 @@ The policy now switches from the staging route to dynamic seat interception as s
 
 Run016 passed the live CAMION-capture probe in the isolated Ruzu profile: GamePilot started mission 0001 from the title, ferried CONDUC, moved toward the earlier waypoint, switched to dynamic interception, and observed CONDUC aboard CAMION at step 222 after 21 actions. CONDUC had 10 HP. The state showed `CONDUC.boarded_vehicle=3` and `CAMION.vehicle_driver=16`. This confirms the truck-capture subgoal through ordinary SDL inputs and the opt-in telemetry bridge. It does not complete mission 0001: the policy stopped immediately after capturing the truck; explosives, extraction, survivors, repeatability, and Switch hardware remain unverified. The test process used its own run016 NAND/SDMC profile and was stopped after capture; the pre-existing Ruzu PID 14240 remained untouched.
 
+## Integrated GamePilot mission attempt (run017–run018)
+
+Run017 exercised the full mission policy from the title screen. It reached the CAMION approach but stalled because the policy waited for CONDUC's `moving` flag to clear after he was already inside the 82-unit boarding gate. CONDUC was eventually killed; the run ended with `mission failed: required actor down: CONDUC`.
+
+The policy was changed to send the normal `X` boarding input whenever the observed seat distance is within 82 units, regardless of the stale movement flag. All 41 GamePilot unit tests pass after this change. Run018 then confirmed CAMION capture through live state (`CONDUC.boarded_vehicle=3`, `CAMION.vehicle_driver=16`). It did not complete the mission: the full policy sent LANCHERO/BALSA back toward the south bank to retrieve ARTIFIC; LANCHERO was killed by hostile fire before the next objective. Run018 ended with `mission failed: required actor down: LANCHERO`. The existing safe-retrieval plan is not ready to claim mission completion and needs a safer order after the capture.
+
+Both were isolated Ruzu runs using the same test NRO and disposable per-run NAND/SDMC profiles. The already-running user Ruzu instance was left untouched. The raw emulator logs and save data remain local.
+
