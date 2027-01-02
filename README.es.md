@@ -91,3 +91,7 @@ La policy pasa **66 pruebas**, pero la misión 0001 aún no está completada. Un
 
 En la ejecución 096, GamePilot completó el objetivo DEPOSITO y extrajo a COMANDO, FRANCOT y ARTIFIC, pero LANCHERO y CONDUC murieron y CAMION fue destruido. Los indicadores nativos del resultado quedaron inactivos, así que el agente seguía atascado en el aviso de salida. La policy ahora clasifica ese estado como fallo, sin declarar una victoria ni quedarse en un bucle. La ejecución 097 confirmó el estado final guardado en una decisión. El módulo de pruebas de la misión pasa **64 pruebas**. La misión 0001 aún necesita una victoria completa con los comandos requeridos vivos. Consulta [las ejecuciones 096–097](docs/commandos-mission0001-gamepilot-runs-096-097.md).
 
+## Validación en vivo más reciente: ejecuciones 098–104 (2027-01-02)
+
+Las ejecuciones en vivo ahora incluyen evasión limitada con salud crítica y órdenes de salida en paralelo. La ejecución 103 completó DEPOSITO y extrajo a CONDUC, pero LANCHERO murió junto a la salida protegida por patrullas. La ejecución 104 confirmó el riesgo: CONDUC murió antes de que pudiera comenzar la nueva ruta de regreso en balsa. La suite de la policy pasa **68 pruebas**, incluidas las nuevas transiciones de la balsa. La misión 0001 todavía no está completada. Consulta [las ejecuciones 098–104](docs/commandos-mission0001-gamepilot-runs-098-104.md).
+
