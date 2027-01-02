@@ -97,3 +97,7 @@ La policy y la suite de regresión ahora tienen 68 pruebas unitarias aprobadas. 
 ## Última actualización de GamePilot en la misión 0001 (2027-01-02)
 
 La suite local completa pasó **73 pruebas**. La ejecución 074 todavía falló tras 338 decisiones: CONDUC recibió mucho daño entre la orden de agacharse y la confirmación de postura de la telemetría. La política ahora espera esa confirmación antes de emitir rutas o acciones de bomba, incluso durante el intervalo de repetición de la tecla. Este cambio aún no se ha validado en una nueva ejecución en vivo en Ruzu; la misión sigue sin completarse. Consulta [el informe de la ejecución 074](docs/commandos-mission0001-gamepilot-run-074-and-crawl-ack.md).
+
+## Actualización de Commandos, misión 0001 (2027-01-02)
+
+La policy experimental de GamePilot ahora envía primero CAMION al waypoint interior `(960, 800)`, utilizado por el diagnóstico nativo de rutas. La suite local completa pasa **76 pruebas**. La ejecución en vivo 082 no validó la ruta: el bridge agotó el tiempo esperando la confirmación del comando 4 durante el inicio del menú. La misión sigue sin completarse ni validarse. [Detalles de la ejecución 082](docs/commandos-mission0001-gamepilot-run-082-safe-truck-route-point.md).
