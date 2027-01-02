@@ -93,3 +93,7 @@ Na rodada 096, o GamePilot concluiu o objetivo DEPOSITO e extraiu COMANDO, FRANC
 
 A policy mantém CAMION na rota interna até DEPOSITO ser concluído e usa rotas sondadas no navmesh para retirar CONDUC com vida crítica. A suíte atual passa em **72 testes**. As rodadas no Ruzu com o código-fonte atual chegaram ao trajeto entre a balsa e o caminhão, mas o fogo das patrulhas matou CONDUC; na rodada 124, CAMION também foi perdido antes da captura. A missão 0001 continua sem conclusão; a abordagem e o ponto de desembarque ainda precisam mudar. Veja [rodadas 107–124](docs/commandos-mission0001-gamepilot-runs-107-124.md).
 
+## Validação ao vivo mais recente: rodadas 125–128 (2027-01-02)
+
+A suíte do GamePilot passa em **84 testes**. As ordens rápidas da balsa permitiram que CONDUC capturasse CAMION; na rodada 128, o objetivo DEPOSITO foi concluído e CAMION e CONDUC chegaram à extração. ARTIFIC morreu pelo fogo das patrulhas após desembarcar da BALSA, então a missão 0001 ainda não foi concluída. A nova lógica de extração dos passageiros da balsa ainda precisa de uma rodada limpa ao vivo. Veja [rodadas 125–128](docs/commandos-mission0001-gamepilot-runs-125-128.md).
+
