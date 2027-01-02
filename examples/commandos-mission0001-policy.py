@@ -407,10 +407,12 @@ def _evasion_center(actor: dict, observation: dict,
 
 
 def decide(observation: dict, memory: dict) -> dict:
-    if observation.get("complete"):
-        return {"done": "success", "summary": "mission 0001 complete", "memory": memory}
+    # The native runtime can set both flags in one frame when the objective
+    # resolves as the last commandos die. Failure must win that race.
     if observation.get("failed"):
         return {"done": "failure", "summary": "mission 0001 failed", "memory": memory}
+    if observation.get("complete"):
+        return {"done": "success", "summary": "mission 0001 complete", "memory": memory}
     screen = observation.get("screen")
     if screen == 0:
         if observation.get("title_selection", 0) != 0:
