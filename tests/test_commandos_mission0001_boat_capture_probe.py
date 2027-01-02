@@ -108,6 +108,29 @@ class BoatCaptureProbeTests(unittest.TestCase):
         conduc["moving"] = True
         self.assertIsNone(POLICY.decide(observation, memory)["action"])
 
+    def test_switches_to_dynamic_intercept_when_truck_arrives_before_route_order_finishes(self):
+        actors = [
+            {"token": "LANCHERO", "index": 13, "x": 1194, "y": 1255, "z": 0,
+             "boarded_vehicle": 14, "moving": False},
+            {"token": "BALSA", "index": 14, "x": 1194, "y": 1255, "z": 0,
+             "vehicle": True, "dead": False, "vehicle_driver": 13},
+            {"token": "CONDUC", "index": 16, "x": 1378.7, "y": 1401.8, "z": 0,
+             "dead": False, "boarded_vehicle": -1, "moving": True},
+            {"token": "CAMION", "index": 3, "x": 1474, "y": 1449, "z": 0,
+             "vehicle": True, "dead": False, "vehicle_driver": -1,
+             "seat0_entry": None},
+        ]
+        observation = {"screen": 6, "mission": 1, "selected": 16,
+                       "map_size": {"width": 1828, "height": 1490}, "actors": actors}
+        memory = {"conduc_ferried": True, "landing_reached": True}
+
+        result = POLICY.decide(observation, memory)
+
+        self.assertEqual(result["action"], {"type": "move_to", "actor": 16,
+                                             "x": 1474, "y": 1449, "z": 0})
+        self.assertTrue(memory["route_complete"])
+        self.assertIn("driver seat", result["summary"])
+
     def test_starts_boat_sequence_before_truck_enters_map(self):
         actors = [
             {"token": "LANCHERO", "index": 13, "x": 248, "y": 2141, "z": 0,
