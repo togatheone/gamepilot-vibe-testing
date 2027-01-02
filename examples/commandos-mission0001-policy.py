@@ -28,8 +28,8 @@ _adapter_spec.loader.exec_module(_adapter_module)
 # until the ferry reaches this point, then try the ordinary boarding input.
 INTERCEPT = (1155.0, 1128.0, 0.0)
 TRUCK_ROUTE_POINT = INTERCEPT
-CONDUC_CLEAR_POINT = (1280.0, 1300.0, 0.0)
-FERRY_CLEAR_DISTANCE = 160.0
+CONDUC_CLEAR_POINT = (1360.0, 1325.0, 0.0)
+FERRY_CLEAR_DISTANCE = 45.0
 SOUTH_BANK = (248.321, 2141.08, 0.0)
 EXIT_POINT = (1863.0, 1193.0, 0.0)
 TRUCK_FERRY_DOCK = (1763.0, 1193.0, 0.0)
@@ -718,6 +718,13 @@ def decide(observation: dict, memory: dict) -> dict:
                         return {"action": action,
                                 "summary": "CONDUC disembarking again to clear BALSA",
                                 "memory": memory}
+                    if not conduc.get("crawling", False):
+                        action = _key(observation, conduc, "c",
+                                      "conduc-crawl-clear-balsa", memory)
+                        if action:
+                            return {"action": action,
+                                    "summary": "CONDUC crawling clear of BALSA",
+                                    "memory": memory}
                     action = _safe_move(
                         observation, conduc, CONDUC_CLEAR_POINT,
                         "conduc-clearing-balsa", memory, radius=85.0)
