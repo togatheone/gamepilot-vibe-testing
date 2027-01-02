@@ -72,3 +72,7 @@ O adapter visual usa correspondência local de imagens e input de desktop; o mod
 A execução 054 chegou ao rendezvous da balsa, mas o piloto travou antes de o CONDUC desembarcar e não concluiu a missão. Encontramos duas causas: ações defensivas podiam assumir a prioridade enquanto CONDUC estava na BALSA, e a telemetria podia selecionar um registro duplicado da BALSA em `(0, 0)`. A policy agora suspende essas ações durante a travessia, e o adapter escolhe a BALSA mais próxima do LANCHERO. Adicionamos um teste de regressão para o registro duplicado. Os 61 testes passam; essas mudanças ainda precisam de uma nova rodada ao vivo no Ruzu. Veja [o relatório da execução 054](docs/commandos-mission0001-gamepilot-run-054-followup.md).
 
 
+## Validação ao vivo mais recente (2027-01-02)
+
+A policy da missão 0001 agora retoma pelo estado real do motorista e mantém a direção do caminhão à frente do combate enquanto CONDUC está no CAMION. A suíte passa em **65 testes**. A rodada ao vivo 057 chegou a `BALSA returning for ARTIFIC` após 349 decisões e 12 ações, mas atingiu o limite de 45 segundos. A missão ainda não foi concluída. Detalhes: [rodadas 055–057](docs/commandos-mission0001-gamepilot-runs-055-057.md).
+
