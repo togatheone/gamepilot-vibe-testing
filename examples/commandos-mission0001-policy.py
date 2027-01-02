@@ -34,6 +34,9 @@ FERRY_CLEAR_DISTANCE = 45.0
 SOUTH_BANK = (248.321, 2141.08, 0.0)
 EXIT_POINT = (1863.0, 1193.0, 0.0)
 TRUCK_FERRY_DOCK = (1763.0, 1193.0, 0.0)
+# Native route diagnostics use this interior road point as the first verified
+# truck order before sending CAMION toward the extraction approach.
+TRUCK_SAFE_ROUTE_POINT = (960.0, 800.0, 0.0)
 # A short retreat clears the truck's boarding area. Returning the ferry all
 # the way to SOUTH_BANK left ARTIFIC exposed long enough to die under fire.
 TRUCK_FERRY_CLEAR_POINT = (1575.0, 1193.0, 0.0)
@@ -41,6 +44,7 @@ BOARD_DISTANCE = 115.0
 TRUCK_INTERCEPT_ACTIVATION_DISTANCE = 280.0
 MOVE_REISSUE_SECONDS = 8.0
 KEY_REISSUE_SECONDS = 2.0
+STANCE_REISSUE_SECONDS = 8.0
 MENU_REISSUE_SECONDS = 1.5
 
 
@@ -127,8 +131,9 @@ def _menu_key(observation: dict, memory: dict, key: str,
 def _key(observation: dict, actor: dict, key: str, context: str,
          memory: dict, force: bool = False) -> dict | None:
     now = time.monotonic()
+    reissue_seconds = STANCE_REISSUE_SECONDS if key == "c" else KEY_REISSUE_SECONDS
     if (not force and memory.get("last_key_context") == context and
-            now - memory.get("last_key_time", 0.0) < KEY_REISSUE_SECONDS):
+            now - memory.get("last_key_time", 0.0) < reissue_seconds):
         return None
     if observation.get("selected") != actor["index"]:
         return {"type": "select_actor", "actor": actor["index"]}
@@ -186,7 +191,9 @@ def _defensive_attack(observation: dict, actor: dict, memory: dict) -> dict | No
                 actor.get("ammo", {}).get(weapon, -1) != 0]
     if not firearms:
         return None
-    weapon = firearms[0]
+    weapon = next((candidate for candidate in
+                   ("METRALLETA", "FUSIL", "RIFLE", "PISTOLA")
+                   if candidate in firearms), firearms[0])
     if actor.get("current_weapon") != weapon:
         return {"type": "select_weapon", "actor": actor["index"],
                 "weapon": weapon}
@@ -512,6 +519,13 @@ def decide(observation: dict, memory: dict) -> dict:
         (memory.get("conduc_captured_camion") and
          not memory.get("truck_exit_arrived")))
     vehicle_priority = ferry_priority or truck_capture_priority or truck_priority
+    under_direct_foot_fire = (
+        not conduc.get("boarded") and any(
+            item.get("hostile") and not item.get("dead") and
+            (item.get("attack_target") == conduc["index"] or
+             (item.get("attacking") and _distance(item, conduc) <= 320.0))
+            for item in observation.get("actors", []))
+    )
     if not vehicle_priority:
         evasion_center = _evasion_center(conduc, observation)
     else:
@@ -532,7 +546,7 @@ def decide(observation: dict, memory: dict) -> dict:
             return {"action": evasion_action,
                     "summary": "CONDUC evading active hostile fire",
                     "memory": memory}
-    defensive_action = (None if vehicle_priority else
+    defensive_action = (None if vehicle_priority and not under_direct_foot_fire else
                         _defensive_attack(observation, conduc, memory))
     if defensive_action:
         return {"action": defensive_action,
@@ -592,11 +606,10 @@ def decide(observation: dict, memory: dict) -> dict:
             memory["truck_drive_route_ready"] = True
         if not memory.get("truck_drive_route_ready"):
             if not memory.get("truck_drive_route_order_sent"):
-                # Path probes use the foot navmesh and report the driver's
-                # route unreachable while he is seated in CAMION. The native
-                # vehicle controller accepts a direct order to this in-map
-                # extraction approach point.
-                action = _move(observation, conduc, TRUCK_FERRY_DOCK,
+                # Start with the interior road waypoint used by the native
+                # truck-route diagnostic. The ferry dock is not a safe first
+                # vehicle order and caused CONDUC to be dropped from CAMION.
+                action = _move(observation, conduc, TRUCK_SAFE_ROUTE_POINT,
                                "truck-route-warmup", memory,
                                retarget_while_moving=True)
                 if action and action.get("type") == "move_to":
@@ -717,6 +730,7 @@ def decide(observation: dict, memory: dict) -> dict:
         if memory.get("conduc_ferried"):
             if not memory.get("conduc_clear_of_balsa"):
                 if (not _boarded(conduc, balsa) and
+                        conduc.get("crawling", False) and
                         _distance(conduc, balsa) >= FERRY_CLEAR_DISTANCE):
                     memory["conduc_clear_of_balsa"] = True
                 else:
@@ -746,11 +760,12 @@ def decide(observation: dict, memory: dict) -> dict:
                     return {"action": None,
                             "summary": "waiting for CONDUC to clear BALSA",
                             "memory": memory}
-            # Start the return leg as soon as CONDUC is ashore. This gets
-            # LANCHERO away from the exposed north bank while CONDUC stages
-            # for the truck; the next policy steps can still control CONDUC
-            # while the BALSA continues moving.
-            if not memory.get("balsa_return_started"):
+            # Keep BALSA parked on the north bank while CONDUC walks to the
+            # truck. Returning it early crossed CONDUC's route and re-boarded
+            # him before he could reach CAMION. Once the driver seat is
+            # confirmed, BALSA can return for ARTIFIC.
+            if (memory.get("conduc_captured_camion") and
+                    not memory.get("balsa_return_started")):
                 return_distance = _distance(lanchero, SOUTH_BANK)
                 previous_order = memory.get("move_order", {})
                 if return_distance <= BOARD_DISTANCE:
