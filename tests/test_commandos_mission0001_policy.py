@@ -90,12 +90,19 @@ class Mission0001PolicyTests(unittest.TestCase):
                        "hostile": True, "dead": False, "attacking": True,
                        "attack_target": 3})
         memory = {"conduc_ferried": True}
+        state = observation(selected=3, actors=actors)
 
-        result = POLICY.decide(observation(selected=3, actors=actors), memory)
+        result = POLICY.decide(state, memory)
 
         self.assertEqual(result["summary"], "CONDUC evading active hostile fire")
-        self.assertEqual(result["action"]["type"], "move_to")
+        self.assertEqual(result["action"]["type"], "probe_paths")
         self.assertTrue(memory["conduc_critical_evasion_used"])
+        by_token["CONDUC"].update(health=50, moving=False)
+        resolve_probe(state, result["action"])
+        result = POLICY.decide(state, memory)
+        self.assertEqual(result["summary"], "CONDUC evading active hostile fire")
+        self.assertIn(result["action"]["type"], {"probe_paths", "move_to"})
+        self.assertLessEqual(memory.get("conduc_critical_evasion_count", 0), 1)
 
     def test_crawl_toggle_uses_longer_retry_window_than_regular_keys(self) -> None:
         state = observation(selected=3)
