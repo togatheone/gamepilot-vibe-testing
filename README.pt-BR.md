@@ -89,7 +89,7 @@ A policy passa em **66 testes**, mas a missão 0001 ainda não foi concluída. U
 
 Na rodada 096, o GamePilot concluiu o objetivo DEPOSITO e extraiu COMANDO, FRANCOT e ARTIFIC, mas LANCHERO e CONDUC morreram e o CAMION foi destruído. Os indicadores nativos de resultado ficaram inativos, então o agente continuava preso no aviso de saída. A policy agora classifica esse estado como falha, sem declarar vitória nem ficar em loop. A rodada 097 confirmou o estado final salvo em uma decisão. O módulo de testes da missão passa em **64 testes**. A missão 0001 ainda precisa de uma conclusão limpa, com os comandos obrigatórios vivos. Veja [rodadas 096–097](docs/commandos-mission0001-gamepilot-runs-096-097.md).
 
-## Validação ao vivo mais recente: rodadas 105–106 (2027-01-02)
+## Validação ao vivo mais recente: rodadas 107–124 (2027-01-02)
 
-A policy agora mantém o CAMION no trecho interno verificado até DEPOSITO ser concluído, com **69 testes passando**. A rodada 105 parou antes da missão porque o perfil novo do Ruzu não tinha um caminho SDMC utilizável. A rodada 106 iniciou a missão, mas CONDUC morreu antes de capturar CAMION; a telemetria também marcou CAMION como extraído desde o começo, então a mudança de estágio não foi exercitada. A missão 0001 continua sem conclusão. Veja [rodadas 105–106](docs/commandos-mission0001-gamepilot-runs-105-106.md).
+A policy mantém CAMION na rota interna até DEPOSITO ser concluído e usa rotas sondadas no navmesh para retirar CONDUC com vida crítica. A suíte atual passa em **72 testes**. As rodadas no Ruzu com o código-fonte atual chegaram ao trajeto entre a balsa e o caminhão, mas o fogo das patrulhas matou CONDUC; na rodada 124, CAMION também foi perdido antes da captura. A missão 0001 continua sem conclusão; a abordagem e o ponto de desembarque ainda precisam mudar. Veja [rodadas 107–124](docs/commandos-mission0001-gamepilot-runs-107-124.md).
 
