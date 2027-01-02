@@ -71,5 +71,6 @@ The visual adapter uses local image matching and desktop input. Plugin mode depe
 
 ## Update: Commandos mission 0001 live run 054
 
-Run 054 reached the ferry rendezvous, but the pilot stalled before disembarking CONDUC and did not complete the mission. We found two causes: defensive actions could take priority while CONDUC was aboard BALSA, and the telemetry trace could select a duplicate dummy BALSA record at `(0, 0)`. The policy now suppresses those defensive orders during the ferry ride, and trace resolution picks the BALSA closest to LANCHERO. A regression test covers the duplicate-record case. The full unit suite passes (60 tests); these follow-up changes still need a fresh live Ruzu run. See [the run 054 report](docs/commandos-mission0001-gamepilot-run-054-followup.md).
+Run 054 reached the ferry rendezvous, but the pilot stalled before disembarking CONDUC and did not complete the mission. We found two causes: defensive actions could take priority while CONDUC was aboard BALSA, and the telemetry trace could select a duplicate dummy BALSA record at `(0, 0)`. The policy now suppresses those defensive orders during the ferry ride, and trace resolution picks the BALSA closest to LANCHERO. A regression test covers the duplicate-record case. The full unit suite passes (61 tests); these follow-up changes still need a fresh live Ruzu run. See [the run 054 report](docs/commandos-mission0001-gamepilot-run-054-followup.md).
+
 
