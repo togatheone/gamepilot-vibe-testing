@@ -28,6 +28,8 @@ _adapter_spec.loader.exec_module(_adapter_module)
 # until the ferry reaches this point, then try the ordinary boarding input.
 INTERCEPT = (1155.0, 1128.0, 0.0)
 TRUCK_ROUTE_POINT = INTERCEPT
+CONDUC_CLEAR_POINT = (1280.0, 1300.0, 0.0)
+FERRY_CLEAR_DISTANCE = 160.0
 SOUTH_BANK = (248.321, 2141.08, 0.0)
 EXIT_POINT = (1863.0, 1193.0, 0.0)
 TRUCK_FERRY_DOCK = (1763.0, 1193.0, 0.0)
@@ -100,6 +102,8 @@ def _menu_key(observation: dict, memory: dict, key: str,
               transition: str) -> dict | None:
     screen = observation.get("screen")
     reached = (
+        (transition == "title_first_option" and screen == 0 and
+         observation.get("title_selection", 0) == 0) or
         (transition == "mission_select" and screen == 1) or
         (transition == "mission_selected" and screen == 1 and
          observation.get("mission_selection") == 1) or
@@ -409,6 +413,12 @@ def decide(observation: dict, memory: dict) -> dict:
         return {"done": "failure", "summary": "mission 0001 failed", "memory": memory}
     screen = observation.get("screen")
     if screen == 0:
+        if observation.get("title_selection", 0) != 0:
+            action = _menu_key(observation, memory, "Up", "title_first_option")
+            if action:
+                return {"action": action,
+                        "summary": "selecting mission menu after restart",
+                        "memory": memory}
         action = _menu_key(observation, memory, "Return", "mission_select")
         if action:
             return {"action": action, "summary": "opening mission selection", "memory": memory}
@@ -445,12 +455,32 @@ def decide(observation: dict, memory: dict) -> dict:
                 "memory": memory}
     dead_required = [token for token in required if actors[token].get("dead")]
     if dead_required:
+        attempts = int(memory.get("restart_attempts", 0))
+        if attempts < 1:
+            memory.clear()
+            memory["restart_attempts"] = attempts + 1
+            memory["restart_pending"] = True
+            return {"action": {"type": "key", "key": "Escape"},
+                    "summary": "restarting mission after required actor loss: " +
+                               ", ".join(dead_required),
+                    "memory": memory}
         return {"done": "failure",
                 "summary": "mission failed: required actor down: " + ", ".join(dead_required),
                 "memory": memory}
+    if memory.get("restart_pending"):
+        attempts = int(memory.get("restart_attempts", 0))
+        memory.clear()
+        memory["restart_attempts"] = attempts
 
     lanchero, balsa = actors["LANCHERO"], actors["BALSA"]
     conduc, camion, artific = actors["CONDUC"], actors["CAMION"], actors["ARTIFIC"]
+    # Confirm the ferry transition before threat handling. Otherwise a hostile
+    # response can consume the step after X already disembarked CONDUC, leaving
+    # the ferry phase pending and causing the next step to press X again.
+    if (memory.get("conduc_ferry_phase") == "disembarking" and
+            not _boarded(conduc, balsa)):
+        memory["conduc_ferried"] = True
+        memory.pop("conduc_ferry_phase", None)
     seat = camion.get("seat0_entry") or camion
     if (memory.get("conduc_ferried") and
             not memory.get("conduc_captured_camion") and
@@ -460,10 +490,20 @@ def decide(observation: dict, memory: dict) -> dict:
         action = _key(observation, conduc, "x", "capture-camion", memory)
         return {"action": action, "summary": "CONDUC boarding CAMION",
                 "memory": memory}
-    # Aboard BALSA, CONDUC must finish the ferry state transition first.
-    # Defensive orders here repeatedly stole the action slot from the X key
-    # used to disembark at the rendezvous.
-    if not _boarded(conduc, balsa):
+    # Finish ferry transitions before reacting to combat. While CONDUC is
+    # aboard, he must disembark; after that, he must leave the boat's pickup
+    # radius before LANCHERO starts the return leg.
+    ferry_priority = (
+        _boarded(conduc, balsa) or
+        (memory.get("conduc_ferried") and
+         not memory.get("conduc_clear_of_balsa")))
+    # Infer vehicle control directly from telemetry as well as memory. A fresh
+    # GamePilot process may attach to an already-running mission without a
+    # checkpoint, and must not interrupt the driver's first route order.
+    truck_priority = (_drive_vehicle(conduc, camion, EXIT_POINT) and
+                      _boarded(conduc, camion))
+    vehicle_priority = ferry_priority or truck_priority
+    if not vehicle_priority:
         evasion_center = _evasion_center(conduc, observation)
     else:
         evasion_center = None
@@ -483,13 +523,15 @@ def decide(observation: dict, memory: dict) -> dict:
             return {"action": evasion_action,
                     "summary": "CONDUC evading active hostile fire",
                     "memory": memory}
-    defensive_action = (None if _boarded(conduc, balsa) else
+    defensive_action = (None if vehicle_priority else
                         _defensive_attack(observation, conduc, memory))
     if defensive_action:
         return {"action": defensive_action,
                 "summary": "CONDUC defending against nearby hostile fire",
                 "memory": memory}
-    if memory.pop("defensive_hold", False):
+    if vehicle_priority:
+        memory.pop("defensive_hold", None)
+    elif memory.pop("defensive_hold", False):
         return {"action": None,
                 "summary": "CONDUC holding position to finish defensive fire",
                 "memory": memory}
@@ -518,8 +560,9 @@ def decide(observation: dict, memory: dict) -> dict:
                 return {"action": action,
                         "summary": "CONDUC reboarding CAMION after missed order",
                         "memory": memory}
-            action = _move(observation, conduc,
-                           (seat[0], seat[1], seat[2]),
+            seat_point = (tuple(seat) if isinstance(seat, (list, tuple)) else
+                          (seat["x"], seat["y"], seat.get("z", 0.0)))
+            action = _move(observation, conduc, seat_point,
                            "recapture-camion", memory,
                            tolerance=82.0, retarget_while_moving=True)
             return {"action": action,
@@ -536,12 +579,17 @@ def decide(observation: dict, memory: dict) -> dict:
             memory["move_order"] = None
         start = memory.get("truck_drive_start_position")
         driven = _distance(camion, start) if start else 0.0
-        if driven >= 60.0:
+        if driven >= 60.0 or _distance(camion, EXIT_POINT) <= 180.0:
             memory["truck_drive_route_ready"] = True
         if not memory.get("truck_drive_route_ready"):
             if not memory.get("truck_drive_route_order_sent"):
-                action = _safe_move(observation, conduc, EXIT_POINT,
-                                    "truck-route-warmup", memory, radius=180.0)
+                # Path probes use the foot navmesh and report the driver's
+                # route unreachable while he is seated in CAMION. The native
+                # vehicle controller accepts a direct order to this in-map
+                # extraction approach point.
+                action = _move(observation, conduc, TRUCK_FERRY_DOCK,
+                               "truck-route-warmup", memory,
+                               retarget_while_moving=True)
                 if action and action.get("type") == "move_to":
                     memory["truck_drive_route_order_sent"] = True
                     memory["truck_drive_route_order_time"] = time.monotonic()
@@ -566,7 +614,7 @@ def decide(observation: dict, memory: dict) -> dict:
             memory["truck_exit_started"] = True
             memory["truck_exit_arrived"] = True
         else:
-            action = _move(observation, conduc, EXIT_POINT,
+            action = _move(observation, conduc, TRUCK_FERRY_DOCK,
                            "truck-to-exit", memory,
                            retarget_while_moving=True)
             if action and action.get("type") == "move_to":
@@ -629,10 +677,6 @@ def decide(observation: dict, memory: dict) -> dict:
                 return {"action": action, "summary": "LANCHERO approaching BALSA", "memory": memory}
             action = _key(observation, lanchero, "x", "board-balsa", memory)
             return {"action": action, "summary": "LANCHERO boarding BALSA", "memory": memory}
-        if (memory.get("conduc_ferry_phase") == "disembarking" and
-                not _boarded(conduc, balsa)):
-            memory["conduc_ferried"] = True
-            memory.pop("conduc_ferry_phase", None)
         if not memory.get("conduc_ferried"):
             if not _boarded(conduc, balsa):
                 if _distance(lanchero, SOUTH_BANK) > BOARD_DISTANCE and not lanchero.get("moving"):
@@ -661,6 +705,27 @@ def decide(observation: dict, memory: dict) -> dict:
             action = _key(observation, conduc, "x", "leave-balsa-conduc", memory)
             return {"action": action, "summary": "CONDUC disembarking near the truck route", "memory": memory}
         if memory.get("conduc_ferried"):
+            if not memory.get("conduc_clear_of_balsa"):
+                if (not _boarded(conduc, balsa) and
+                        _distance(conduc, balsa) >= FERRY_CLEAR_DISTANCE):
+                    memory["conduc_clear_of_balsa"] = True
+                else:
+                    if _boarded(conduc, balsa):
+                        action = _key(observation, conduc, "x",
+                                      "clear-balsa-disembark", memory)
+                        return {"action": action,
+                                "summary": "CONDUC disembarking again to clear BALSA",
+                                "memory": memory}
+                    action = _safe_move(
+                        observation, conduc, CONDUC_CLEAR_POINT,
+                        "conduc-clearing-balsa", memory, radius=85.0)
+                    if action:
+                        return {"action": action,
+                                "summary": "CONDUC moving clear of BALSA before its return",
+                                "memory": memory}
+                    return {"action": None,
+                            "summary": "waiting for CONDUC to clear BALSA",
+                            "memory": memory}
             # Start the return leg as soon as CONDUC is ashore. This gets
             # LANCHERO away from the exposed north bank while CONDUC stages
             # for the truck; the next policy steps can still control CONDUC
@@ -880,7 +945,8 @@ def decide(observation: dict, memory: dict) -> dict:
 
     if _drive_vehicle(conduc, camion, EXIT_POINT):
         if _distance(camion, EXIT_POINT) > 180.0 and not camion.get("moving"):
-            action = _move(observation, conduc, EXIT_POINT, "truck-to-exit", memory)
+            action = _move(observation, conduc, TRUCK_FERRY_DOCK,
+                           "truck-to-exit", memory)
             return {"action": action, "summary": "CAMION driving to the authored extraction point", "memory": memory}
 
     remaining = [actors[token] for token in ("COMANDO", "FRANCOT")
