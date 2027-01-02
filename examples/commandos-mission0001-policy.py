@@ -23,16 +23,12 @@ _adapter_module = importlib.util.module_from_spec(_adapter_spec)
 _adapter_spec.loader.exec_module(_adapter_module)
 
 
-# Land farther along the truck's authored route so CONDUC can intercept it
-# near (1474, 1449), instead of chasing the vehicle from behind on foot.
-INTERCEPT = (1474.0, 1449.0, 0.0)
+# Land near the start of the moving CAMION patrol so CONDUC can stage ahead
+# of it instead of arriving after the vehicle has crossed the map.
+INTERCEPT = (1760.0, 1720.0, 0.0)
 TRUCK_ROUTE_POINT = (1474.0, 1449.0, 0.0)
 SOUTH_BANK = (248.321, 2141.08, 0.0)
 EXIT_POINT = (1863.0, 1193.0, 0.0)
-# The native mission harness verified a short first vehicle order to this
-# reachable point before retargeting CAMION to EXIT_POINT. A direct exit order
-# from the capture position produced no route in the live GamePilot trace.
-TRUCK_DRIVE_ROUTE_POINT = (960.0, 800.0, 0.0)
 TRUCK_FERRY_DOCK = (1763.0, 1193.0, 0.0)
 # A short retreat clears the truck's boarding area. Returning the ferry all
 # the way to SOUTH_BANK left ARTIFIC exposed long enough to die under fire.
@@ -216,8 +212,15 @@ def _safe_move(observation: dict, actor: dict,
                center: tuple[float, float, float], tag: str, memory: dict,
                radius: float = 75.0) -> dict | None:
     """Probe nearby foot targets and move to the reachable route with least threat exposure."""
-    if actor.get("dead") or actor.get("extracted") or actor.get("boarded"):
+    if actor.get("dead") or actor.get("extracted"):
         return None
+    if actor.get("boarded"):
+        vehicle = next((item for item in observation.get("actors", [])
+                        if item.get("index") == actor.get("boarded_vehicle") and
+                        item.get("vehicle") and
+                        item.get("vehicle_driver") == actor.get("index")), None)
+        if vehicle is None:
+            return None
     # Let an issued move finish before asking the bridge for another path batch.
     # Re-probing mid-movement kept replacing the actor's current route.
     if actor.get("moving"):
@@ -368,9 +371,8 @@ def decide(observation: dict, memory: dict) -> dict:
             memory["truck_drive_route_ready"] = True
         if not memory.get("truck_drive_route_ready"):
             if not memory.get("truck_drive_route_order_sent"):
-                action = _move(observation, conduc, TRUCK_DRIVE_ROUTE_POINT,
-                               "truck-route-warmup", memory,
-                               retarget_while_moving=True)
+                action = _safe_move(observation, conduc, EXIT_POINT,
+                                    "truck-route-warmup", memory, radius=180.0)
                 if action and action.get("type") == "move_to":
                     memory["truck_drive_route_order_sent"] = True
                     memory["truck_drive_route_order_time"] = time.monotonic()
@@ -475,9 +477,13 @@ def decide(observation: dict, memory: dict) -> dict:
                     return {"action": action, "summary": "CONDUC approaching BALSA", "memory": memory}
                 action = _key(observation, conduc, "x", "board-conduc-balsa", memory)
                 return {"action": action, "summary": "CONDUC boarding BALSA", "memory": memory}
-            if _distance(lanchero, INTERCEPT) > BOARD_DISTANCE and not lanchero.get("moving"):
-                action = _move(observation, lanchero, INTERCEPT, "boat-to-intercept", memory)
-                return {"action": action, "summary": "BALSA ferrying CONDUC to the north bank", "memory": memory}
+            if _distance(lanchero, INTERCEPT) > BOARD_DISTANCE:
+                action = _safe_move(observation, lanchero, INTERCEPT,
+                                    "boat-to-intercept", memory, radius=240.0)
+                if action:
+                    return {"action": action,
+                            "summary": "BALSA finding a reachable north-bank landing",
+                            "memory": memory}
             if _distance(lanchero, INTERCEPT) > BOARD_DISTANCE or lanchero.get("moving"):
                 return {"action": None, "summary": "waiting for BALSA to reach the north bank", "memory": memory}
             memory["conduc_ferry_phase"] = "disembarking"
