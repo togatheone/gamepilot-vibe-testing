@@ -91,7 +91,7 @@ The policy passes **66 tests**, but mission 0001 is not yet complete. A clean li
 
 GamePilot completed the DEPOSITO objective and extracted COMANDO, FRANCOT, and ARTIFIC in run 096, but LANCHERO and CONDUC died and CAMION was destroyed. The native result flags stayed unset, so the agent previously looped on the exit prompt. The policy now classifies that state as a failure instead of claiming a win or waiting forever. Run 097 confirmed the saved terminal state in one decision. The mission policy suite passes **64 tests**. Mission 0001 still needs a clean full clear with required commandos alive. See [runs 096–097](docs/commandos-mission0001-gamepilot-runs-096-097.md).
 
-## Latest live validation (2027-01-02): runs 105–106
+## Latest live validation (2027-01-02): runs 107–124
 
-The policy now stages CAMION on the verified interior road until DEPOSITO is complete, with **69 passing policy tests**. Run 105 stopped before gameplay because the fresh Ruzu profile had no usable SDMC path. Run 106 started the mission, but CONDUC died before capturing CAMION; telemetry also marked CAMION extracted at the start, so the staging change was not exercised. Mission 0001 remains uncleared. See [runs 105–106](docs/commandos-mission0001-gamepilot-runs-105-106.md).
+The policy stages CAMION until DEPOSITO is complete and uses navmesh-probed retreats for CONDUC at critical health. The current suite passes **72 tests**. Current-source Ruzu runs reached the ferry-to-truck approach, but patrol fire killed CONDUC and run 124 also lost CAMION before capture. Mission 0001 remains uncleared; the rendezvous and landing plan still needs work. See [runs 107–124](docs/commandos-mission0001-gamepilot-runs-107-124.md).
 
