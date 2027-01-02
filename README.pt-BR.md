@@ -52,14 +52,14 @@ Na execução bem-sucedida de Commandos incluída como exemplo, o resumo compact
 
 O adapter também lê os estados `planting_bomb` e `extracting` de cada ator. Os traces compactos incluem ARTIFIC, FRANCOT, CAMION e todos os objetivos da missão, com estados de conclusão e interação. Esses sinais dão suporte a policies para objetivos com explosivos e extração; a policy de referência do Commandos ainda cobre somente a missão 0000.
 
-`examples/commandos-mission0001-policy.py` é a primeira policy experimental para a missão 0001. Ela usa waypoints authored para interceptar o CAMION, consulta rotas próximas no navmesh para reduzir exposição a hostis, transporta ARTIFIC até DEPOSITO, planta a bomba e planeja a extração com comandos SDL normais. Vinte e quatro testes unitários cobrem transições principais, incluindo telemetria duplicada de veículo, retomada após reinício, espera pelo fim do movimento e detecção de falha fatal. Em execuções reais no Ruzu, o CONDUC atravessou o rio, mas o navmesh não encontrou rota alcançável até o caminhão a partir do desembarque e as patrulhas o mataram. A policy agora encerra com falha quando um personagem necessário morre; a conclusão completa da missão ainda não foi validada.
+`examples/commandos-mission0001-policy.py` é uma policy experimental para a missão 0001. Ela usa comandos SDL normais para transportar CONDUC, interceptar o CAMION e planejar os objetivos de explosivo e extração. Os 41 testes unitários passam. A execução isolada run018 no Ruzu confirmou a captura do CAMION, mas falhou quando LANCHERO atravessou uma área hostil para buscar ARTIFIC. A conclusão da missão, a repetibilidade e o teste no hardware Switch ainda não foram comprovados. Veja o [histórico das execuções](docs/commandos-mission0001-gamepilot-run-014.md).
 
 ## Exemplos incluídos
 
 - `plugin-demo.py`: contrato mínimo de policy local.
 - `grid-collect-game.py`: jogo pequeno autocontido com chave e saída.
 - `commandos-mission0000-policy.py` e `commandos-sdmc-adapter.py`: integração de referência.
-- `commandos-mission0001-policy.py`: estratégia experimental, ainda sem validação completa no emulador.
+- `commandos-mission0001-policy.py`: estratégia experimental; run018 confirmou a captura do CAMION, mas a missão completa segue sem validação.
 - `template.json`: plano visual inicial.
 - `authoring-checklist.pt-BR.md`: guia de autoria e prompt inicial reutilizável.
 
