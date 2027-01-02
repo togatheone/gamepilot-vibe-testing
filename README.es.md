@@ -87,3 +87,8 @@ La policy de la misión 0001 se reanuda desde la telemetría del conductor y man
 
 La policy pasa **66 pruebas**, pero la misión 0001 aún no está completada. Una ejecución limpia capturó CAMION; luego la telemetría mostró a CONDUC fuera del vehículo y el camión detenido tras la primera orden de conducción. El fuego enemigo terminó la prueba. La policy también prioriza el indicador nativo `failed` cuando aparece junto con `complete`. Detalles: [ejecuciones 055–059](docs/commandos-mission0001-gamepilot-runs-055-059.md).
 
+
+
+### Validación en vivo más reciente de la misión 0001
+
+La policy y la suite de regresión ahora tienen 68 pruebas unitarias aprobadas. En la ejecución 064 en Ruzu, avanzar agachado antes del primer desplazamiento expuesto permitió que CONDUC llegara al CAMION y subiera; el camión inició la ruta de extracción. La ejecución aún falló: CONDUC y CAMION fueron destruidos antes de completar la extracción. La misión 0001 todavía no está aprobada. Consulta el [informe de las ejecuciones 060–064](docs/commandos-mission0001-gamepilot-runs-060-064.md).
