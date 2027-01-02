@@ -74,3 +74,7 @@ El adaptador visual usa comparación local de imágenes e input de escritorio. E
 La ejecución 054 llegó al punto de encuentro del ferry, pero el piloto se atascó antes de que CONDUC desembarcara y no completó la misión. Encontramos dos causas: las órdenes defensivas podían adelantarse mientras CONDUC estaba a bordo de BALSA, y la telemetría podía seleccionar una entrada duplicada de BALSA en `(0, 0)`. La policy ahora omite esas órdenes durante el trayecto y el adaptador selecciona la BALSA más cercana a LANCHERO. Añadimos una prueba de regresión para el registro duplicado. Pasan las 61 pruebas; estos cambios aún necesitan una nueva ejecución en vivo en Ruzu. Consulta [el informe de la ejecución 054](docs/commandos-mission0001-gamepilot-run-054-followup.md).
 
 
+## Validación en vivo más reciente (2027-01-02)
+
+La policy de la misión 0001 ahora se reanuda a partir de la telemetría del conductor y mantiene la conducción del camión por delante del combate mientras CONDUC está en CAMION. La suite pasa **65 pruebas**. La ejecución en vivo 057 llegó a `BALSA returning for ARTIFIC` tras 349 decisiones y 12 acciones, pero alcanzó el límite de 45 segundos. La misión aún no está completada. Detalles: [ejecuciones 055–057](docs/commandos-mission0001-gamepilot-runs-055-057.md).
+
