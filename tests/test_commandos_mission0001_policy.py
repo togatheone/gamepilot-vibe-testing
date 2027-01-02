@@ -148,6 +148,27 @@ class Mission0001PolicyTests(unittest.TestCase):
                          {"type": "attack", "actor": 3, "target": 90})
         self.assertIn("defending", result["summary"])
 
+    def test_conduc_keeps_fire_on_the_same_attacker_until_it_stops_threatening(self) -> None:
+        actors = observation()["actors"]
+        by_token = {item["token"]: item for item in actors}
+        by_token["CONDUC"].update(weapons=["PISTOLA"], ammo={"PISTOLA": -1},
+                                  current_weapon="PISTOLA")
+        actors.extend([
+            {"index": 90, "token": "FIRST", "x": 700.0, "y": 700.0,
+             "z": 0.0, "hostile": True, "dead": False, "attacking": True,
+             "attack_target": 3},
+            {"index": 91, "token": "SECOND", "x": 260.0, "y": 2150.0,
+             "z": 0.0, "hostile": True, "dead": False, "attacking": True,
+             "attack_target": 3},
+        ])
+        memory = {"defensive_attack": {"target": 90,
+                                        "at": time.monotonic() - 1.0}}
+
+        state = observation(selected=3, actors=actors)
+        action = POLICY._defensive_attack(state, by_token["CONDUC"], memory)
+
+        self.assertEqual(action, {"type": "attack", "actor": 3, "target": 90})
+
     def test_starts_mission_0001_from_title_with_retryable_menu_input(self) -> None:
         memory: dict = {}
         result = POLICY.decide(observation(mission=0, screen=0), memory)
