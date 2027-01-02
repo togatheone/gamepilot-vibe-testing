@@ -922,6 +922,13 @@ class Mission0001PolicyTests(unittest.TestCase):
         result = POLICY.decide(observation(complete=True), {})
         self.assertEqual(result["done"], "success")
 
+    def test_terminal_failure_overrides_simultaneous_completion_flag(self) -> None:
+        state = observation(complete=True)
+        state["failed"] = True
+        result = POLICY.decide(state, {})
+        self.assertEqual(result["done"], "failure")
+        self.assertEqual(result["summary"], "mission 0001 failed")
+
     def test_reports_failure_when_required_actor_dies(self) -> None:
         actors = observation()["actors"]
         next(item for item in actors if item["token"] == "CONDUC").update(
