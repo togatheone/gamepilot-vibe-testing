@@ -23,10 +23,11 @@ _adapter_module = importlib.util.module_from_spec(_adapter_spec)
 _adapter_spec.loader.exec_module(_adapter_module)
 
 
-# Land near the start of the moving CAMION patrol so CONDUC can stage ahead
-# of it instead of arriving after the vehicle has crossed the map.
-INTERCEPT = (1760.0, 1720.0, 0.0)
-TRUCK_ROUTE_POINT = (1474.0, 1449.0, 0.0)
+# The native mission diagnostic repeatedly captured CAMION at this rendezvous
+# in about 23 seconds with 17 hostiles active. Keep CONDUC aboard the BALSA
+# until the ferry reaches this point, then try the ordinary boarding input.
+INTERCEPT = (1155.0, 1128.0, 0.0)
+TRUCK_ROUTE_POINT = INTERCEPT
 SOUTH_BANK = (248.321, 2141.08, 0.0)
 EXIT_POINT = (1863.0, 1193.0, 0.0)
 TRUCK_FERRY_DOCK = (1763.0, 1193.0, 0.0)
@@ -450,7 +451,22 @@ def decide(observation: dict, memory: dict) -> dict:
 
     lanchero, balsa = actors["LANCHERO"], actors["BALSA"]
     conduc, camion, artific = actors["CONDUC"], actors["CAMION"], actors["ARTIFIC"]
-    evasion_center = _evasion_center(conduc, observation)
+    seat = camion.get("seat0_entry") or camion
+    if (memory.get("conduc_ferried") and
+            not memory.get("conduc_captured_camion") and
+            not conduc.get("boarded") and
+            not _boarded(conduc, camion) and
+            _distance(conduc, seat) <= 82.0):
+        action = _key(observation, conduc, "x", "capture-camion", memory)
+        return {"action": action, "summary": "CONDUC boarding CAMION",
+                "memory": memory}
+    # Aboard BALSA, CONDUC must finish the ferry state transition first.
+    # Defensive orders here repeatedly stole the action slot from the X key
+    # used to disembark at the rendezvous.
+    if not _boarded(conduc, balsa):
+        evasion_center = _evasion_center(conduc, observation)
+    else:
+        evasion_center = None
     if evasion_center is not None:
         previous_move = memory.get("move_order", {})
         if (conduc.get("moving") and
@@ -467,7 +483,8 @@ def decide(observation: dict, memory: dict) -> dict:
             return {"action": evasion_action,
                     "summary": "CONDUC evading active hostile fire",
                     "memory": memory}
-    defensive_action = _defensive_attack(observation, conduc, memory)
+    defensive_action = (None if _boarded(conduc, balsa) else
+                        _defensive_attack(observation, conduc, memory))
     if defensive_action:
         return {"action": defensive_action,
                 "summary": "CONDUC defending against nearby hostile fire",
@@ -630,11 +647,13 @@ def decide(observation: dict, memory: dict) -> dict:
                 action = _key(observation, conduc, "x", "board-conduc-balsa", memory)
                 return {"action": action, "summary": "CONDUC boarding BALSA", "memory": memory}
             if _distance(lanchero, INTERCEPT) > BOARD_DISTANCE:
-                action = _safe_move(observation, lanchero, INTERCEPT,
-                                    "boat-to-intercept", memory, radius=240.0)
+                action = _move(observation, lanchero, INTERCEPT,
+                               "boat-to-truck-rendezvous", memory,
+                               tolerance=BOARD_DISTANCE,
+                               retarget_while_moving=True)
                 if action:
                     return {"action": action,
-                            "summary": "BALSA finding a reachable north-bank landing",
+                            "summary": "BALSA crossing to the CAMION rendezvous",
                             "memory": memory}
             if _distance(lanchero, INTERCEPT) > BOARD_DISTANCE or lanchero.get("moving"):
                 return {"action": None, "summary": "waiting for BALSA to reach the north bank", "memory": memory}
