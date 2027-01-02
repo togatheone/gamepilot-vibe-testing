@@ -95,3 +95,7 @@ En la ejecución 096, GamePilot completó el objetivo DEPOSITO y extrajo a COMAN
 
 La policy mantiene CAMION en el tramo interior hasta completar DEPOSITO y usa rutas del navmesh para retirar a CONDUC cuando tiene poca vida. La suite actual pasa **72 pruebas**. Las ejecuciones en Ruzu con el código fuente actual llegaron al trayecto entre la balsa y el camión, pero el fuego de las patrullas mató a CONDUC; en la ejecución 124 también se perdió CAMION antes de capturarlo. La misión 0001 sigue sin completarse; aún hay que cambiar el acercamiento y el punto de desembarque. Consulta [las ejecuciones 107–124](docs/commandos-mission0001-gamepilot-runs-107-124.md).
 
+## Validación en vivo más reciente: ejecuciones 125–128 (2027-01-02)
+
+La suite de GamePilot pasa **84 pruebas**. Las órdenes rápidas del ferry permitieron que CONDUC capturara CAMION; en la ejecución 128 se completó el objetivo DEPOSITO y CAMION junto con CONDUC llegaron a la extracción. ARTIFIC murió por el fuego de las patrullas tras bajar de BALSA, por lo que la misión 0001 sigue sin completarse. La nueva lógica para extraer a los pasajeros del ferry aún necesita una ejecución limpia en vivo. Consulta [las ejecuciones 125–128](docs/commandos-mission0001-gamepilot-runs-125-128.md).
+
