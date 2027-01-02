@@ -52,7 +52,7 @@ When asking an AI to help with a run, share the adapter contract, relevant polic
 
 The adapter also reads per-actor `planting_bomb` and `extracting` states. Compact traces include ARTIFIC, FRANCOT, CAMION, and every mission objective with completion and interaction flags. These signals support policies for bomb objectives and extraction; the included Commandos policy still covers mission 0000 only.
 
-`examples/commandos-mission0001-policy.py` is an experimental GamePilot policy for mission 0001. It plans ferry transport, truck capture, the explosive objective, and extraction. The local suite passes 53 tests. Runs 044–047 improved ferry route selection and recovered from blocked movement, but hostile fire killed CONDUC before truck capture. The current defensive-fire response has unit coverage and still needs a clean live run. DEPOSITO, full mission completion, and Switch hardware remain unverified. See the [runs 044–047 report](docs/commandos-mission0001-gamepilot-runs-044-047.md) and the [earlier report](docs/commandos-mission0001-gamepilot-run-043.md).
+`examples/commandos-mission0001-policy.py` is an experimental GamePilot policy for mission 0001. It plans ferry transport, truck capture, the explosive objective, and extraction. The local suite passes 54 tests. Runs 044–047 improved ferry route selection and recovered from blocked movement. Run 048 exercised defensive fire but CONDUC still died before truck capture. The latest target-focus change has unit coverage and needs another clean live run. DEPOSITO, full mission completion, and Switch hardware remain unverified. See the [run 048 report](docs/commandos-mission0001-gamepilot-run-048.md) and [runs 044–047](docs/commandos-mission0001-gamepilot-runs-044-047.md).
 
 ## Included examples
 
