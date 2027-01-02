@@ -425,7 +425,7 @@ class CommandosAdapter:
             else:
                 x, y = float(action["x"]), float(action["y"])
                 z = float(action.get("z", 0))
-                input_type = "click"
+                input_type = "fast_click" if action.get("fast", False) else "click"
             viewport_w, viewport_h = observation["viewport"]
             camera_x, camera_y, zoom = observation["camera"]
             map_y = y * 9 / 14 - z
@@ -478,7 +478,7 @@ class CommandosAdapter:
             if not key.replace("_", "").isalnum():
                 raise ValueError("Key must be an SDL key name")
             command = f"{self.sequence + 1} key {key}\n"
-        elif kind in ("click", "right_click"):
+        elif kind in ("click", "fast_click", "right_click"):
             x, y = float(action["x"]), float(action["y"])
             if not (0 <= x <= 1 and 0 <= y <= 1):
                 raise ValueError("Click x and y must be normalized to 0..1")
