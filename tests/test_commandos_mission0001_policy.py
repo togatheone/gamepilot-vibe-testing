@@ -39,16 +39,41 @@ def observation(*, selected: int = 1, mission: int = 1, screen: int = 6,
     return {
         "mission": mission, "screen": screen, "complete": complete,
         "failed": False, "paused": False, "in_game_menu": False,
-        "selected": selected, "actors": actors,
+        "selected": selected, "map_size": [1828, 1490], "actors": actors,
         "objectives": [{"token": "DEPOSITO", "x": 1230.0, "y": 1184.0,
                         "z": 0.0, "completed": False}],
     }
 
 
 class Mission0001PolicyTests(unittest.TestCase):
-    def test_waits_without_guessing_when_mission_is_not_loaded(self) -> None:
-        result = POLICY.decide(observation(mission=0, screen=1), {})
+    def test_starts_mission_0001_from_title_with_retryable_menu_input(self) -> None:
+        memory: dict = {}
+        result = POLICY.decide(observation(mission=0, screen=0), memory)
+        self.assertEqual(result["action"], {"type": "key", "key": "Return"})
+        result = POLICY.decide(observation(mission=0, screen=1), memory)
+        self.assertEqual(result["action"], {"type": "key", "key": "Down"})
+        result = POLICY.decide(observation(mission=0, screen=1), memory)
         self.assertIsNone(result["action"])
+
+    def test_switches_to_live_truck_intercept_before_static_route_finishes(self) -> None:
+        actors = observation()["actors"]
+        by_token = {item["token"]: item for item in actors}
+        by_token["CONDUC"].update(x=1378.7, y=1401.8, moving=True)
+        by_token["CAMION"].update(x=1474.0, y=1449.0)
+        state = observation(selected=3, actors=actors)
+        memory = {"conduc_ferried": True}
+
+        result = POLICY.decide(state, memory)
+
+        self.assertEqual(result["action"], {"type": "move_to", "actor": 3,
+                                             "x": 1474.0, "y": 1449.0, "z": 0.0})
+        self.assertTrue(memory["conduc_approach_done"])
+        self.assertTrue(memory["truck_intercept_active"])
+        self.assertIn("driver seat", result["summary"])
+
+    def test_selects_mission_0001_from_mission_selection(self) -> None:
+        result = POLICY.decide(observation(mission=0, screen=1), {})
+        self.assertEqual(result["action"], {"type": "key", "key": "Down"})
         self.assertIsNone(result.get("done"))
 
     def test_resolves_duplicate_balsa_to_vehicle_near_lanchero(self) -> None:
@@ -90,15 +115,15 @@ class Mission0001PolicyTests(unittest.TestCase):
         self.assertEqual(result["action"], {"type": "key", "key": "x"})
         self.assertIn("boarding CAMION", result["summary"])
 
-    def test_waits_for_conduc_movement_to_finish_before_boarding_truck(self) -> None:
+    def test_boards_truck_when_inside_gate_even_if_movement_flag_is_set(self) -> None:
         actors = observation()["actors"]
         by_token = {item["token"]: item for item in actors}
         by_token["CONDUC"].update(x=1200.0, y=1170.0, moving=True)
         by_token["CAMION"].update(x=1238.0, y=1212.0)
         result = POLICY.decide(observation(selected=3, actors=actors),
                                {"conduc_ferried": True})
-        self.assertIsNone(result["action"])
-        self.assertIn("finishing approach", result["summary"])
+        self.assertEqual(result["action"], {"type": "key", "key": "x"})
+        self.assertIn("boarding CAMION", result["summary"])
 
     def test_recognizes_conduc_already_ferried_after_restart(self) -> None:
         actors = observation()["actors"]
@@ -109,9 +134,11 @@ class Mission0001PolicyTests(unittest.TestCase):
         memory: dict = {}
         result = POLICY.decide(observation(selected=3, actors=actors), memory)
         self.assertTrue(memory["conduc_ferried"])
-        self.assertEqual(result["action"]["type"], "probe_paths")
+        self.assertEqual(result["action"]["type"], "move_to")
+        self.assertEqual((result["action"]["x"], result["action"]["y"]),
+                         POLICY.TRUCK_ROUTE_POINT[:2])
 
-    def test_moves_landed_conduc_to_validated_route_point(self) -> None:
+    def test_moves_landed_conduc_to_next_camion_route_point(self) -> None:
         actors = observation()["actors"]
         by_token = {item["token"]: item for item in actors}
         by_token["LANCHERO"].update(x=1190.8, y=1226.2)
@@ -121,64 +148,63 @@ class Mission0001PolicyTests(unittest.TestCase):
         self.assertEqual(result["action"]["type"], "move_to")
         self.assertEqual(result["action"]["actor"], 3)
         self.assertEqual((result["action"]["x"], result["action"]["y"]),
-                         (1190.8, 1226.2))
+                         POLICY.TRUCK_ROUTE_POINT[:2])
 
-    def test_probes_ground_routes_before_conduc_approach(self) -> None:
+    def test_probes_reachable_routes_for_artific_escape_to_truck(self) -> None:
         actors = observation()["actors"]
         by_token = {item["token"]: item for item in actors}
-        by_token["LANCHERO"].update(x=1190.8, y=1226.2)
-        by_token["BALSA"].update(x=1190.8, y=1226.2)
-        by_token["CONDUC"].update(x=1190.8, y=1226.2)
-        result = POLICY.decide(observation(selected=3, actors=actors), {"conduc_ferried": True})
-        self.assertEqual(result["action"]["type"], "probe_paths")
-        self.assertEqual(result["action"]["actor"], 3)
-        self.assertEqual(len(result["action"]["targets"]), 9)
+        result = POLICY._safe_move(observation(selected=2, actors=actors),
+                                   by_token["ARTIFIC"], (1400.0, 1212.0, 0.0),
+                                   "artific-to-camion", {}, radius=70.0)
+        self.assertEqual(result["type"], "probe_paths")
+        self.assertEqual(result["actor"], 2)
+        self.assertEqual(len(result["targets"]), 9)
 
-    def test_chooses_safer_reachable_route_for_conduc(self) -> None:
+    def test_chooses_safer_reachable_route_for_artific_escape(self) -> None:
         actors = observation()["actors"]
         by_token = {item["token"]: item for item in actors}
-        by_token["LANCHERO"].update(x=1190.8, y=1226.2)
-        by_token["BALSA"].update(x=1190.8, y=1226.2)
-        by_token["CONDUC"].update(x=1190.8, y=1226.2)
-        state = observation(selected=3, actors=actors)
-        memory: dict = {"conduc_ferried": True}
-        first = POLICY.decide(state, memory)
-        candidates = first["action"]["targets"]
-        origin = [by_token["CONDUC"]["x"], by_token["CONDUC"]["y"], 0.0]
+        state = observation(selected=2, actors=actors)
+        art = by_token["ARTIFIC"]
+        memory: dict = {}
+        first = POLICY._safe_move(state, art, (1400.0, 1212.0, 0.0),
+                                  "artific-to-camion", memory, radius=70.0)
+        candidates = first["targets"]
+        origin = [art["x"], art["y"], 0.0]
         state["actors"].append({"index": 99, "token": "GUARD", "x": candidates[1][0],
                                 "y": candidates[1][1], "z": 0.0, "hostile": True,
                                 "dead": False, "alerted": True, "attacking": False})
         state["path_probes"] = [
-            {"sequence": 7, "actor": 3, "candidate_index": index,
+            {"sequence": 7, "actor": 2, "candidate_index": index,
              "reachable": True, "length": 1000.0,
              "origin": origin, "target": target,
              "route": [origin, target]}
             for index, target in enumerate(candidates)
         ]
-        result = POLICY.decide(state, memory)
-        self.assertEqual(result["action"]["type"], "move_to")
-        self.assertNotEqual((result["action"]["x"], result["action"]["y"]),
+        result = POLICY._safe_move(state, art, (1400.0, 1212.0, 0.0),
+                                   "artific-to-camion", memory, radius=70.0)
+        self.assertEqual(result["type"], "move_to")
+        self.assertNotEqual((result["x"], result["y"]),
                             (candidates[1][0], candidates[1][1]))
 
-    def test_does_not_send_unproven_direct_order_when_routes_are_unreachable(self) -> None:
+    def test_does_not_send_unproven_artific_order_when_routes_are_unreachable(self) -> None:
         actors = observation()["actors"]
         by_token = {item["token"]: item for item in actors}
-        by_token["LANCHERO"].update(x=1190.8, y=1226.2)
-        by_token["BALSA"].update(x=1190.8, y=1226.2)
-        by_token["CONDUC"].update(x=1190.8, y=1226.2)
-        state = observation(selected=3, actors=actors)
-        memory: dict = {"conduc_ferried": True}
-        first = POLICY.decide(state, memory)
-        candidates = first["action"]["targets"]
-        origin = [by_token["CONDUC"]["x"], by_token["CONDUC"]["y"], 0.0]
+        state = observation(selected=2, actors=actors)
+        art = by_token["ARTIFIC"]
+        memory: dict = {}
+        first = POLICY._safe_move(state, art, (1400.0, 1212.0, 0.0),
+                                  "artific-to-camion", memory, radius=70.0)
+        candidates = first["targets"]
+        origin = [art["x"], art["y"], 0.0]
         state["path_probes"] = [
-            {"sequence": 7, "actor": 3, "candidate_index": index,
+            {"sequence": 7, "actor": 2, "candidate_index": index,
              "reachable": False, "length": 0.0,
              "origin": origin, "target": target, "route": []}
             for index, target in enumerate(candidates)
         ]
-        result = POLICY.decide(state, memory)
-        self.assertIsNone(result["action"])
+        result = POLICY._safe_move(state, art, (1400.0, 1212.0, 0.0),
+                                   "artific-to-camion", memory, radius=70.0)
+        self.assertIsNone(result)
         self.assertEqual(memory["safe_move"]["after"], 7)
 
     def test_full_balsa_bomb_and_truck_sequence_uses_normal_actions(self) -> None:
@@ -209,19 +235,9 @@ class Mission0001PolicyTests(unittest.TestCase):
                                   x=1190.8, y=1226.2)
         by_token["CAMION"].update(x=1400.0, y=1212.0)
         result = next_action()
-        self.assertEqual(result["action"]["type"], "probe_paths")
-        candidates = result["action"]["targets"]
-        origin = [by_token["CONDUC"]["x"], by_token["CONDUC"]["y"], 0.0]
-        state["path_probes"] = [
-            {"sequence": 1, "actor": 3, "candidate_index": index,
-             "reachable": True, "length": 900.0,
-             "origin": origin, "target": target, "route": [origin, target]}
-            for index, target in enumerate(candidates)
-        ]
-        result = next_action()
         self.assertEqual(result["action"]["type"], "move_to")
+        self.assertEqual(result["summary"], "CONDUC approaching CAMION driver seat (209.4)")
         by_token["CONDUC"].update(x=1400.0, y=1212.0)
-        state["path_probes"] = []
         result = next_action()
         self.assertEqual(result["action"], {"type": "key", "key": "x"})
 
