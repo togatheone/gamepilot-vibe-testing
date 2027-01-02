@@ -80,6 +80,23 @@ class Mission0001PolicyTests(unittest.TestCase):
             POLICY._distance({"x": target[0], "y": target[1], "z": target[2]}, hostile),
             POLICY._distance(wounded, hostile))
 
+    def test_critical_conduc_evasion_is_available_during_truck_capture(self) -> None:
+        actors = observation(selected=3)["actors"]
+        by_token = {item["token"]: item for item in actors}
+        by_token["CONDUC"].update(x=1191.2, y=1240.0, health=70)
+        by_token["CAMION"].update(x=1370.6, y=1397.1)
+        actors.append({"index": 90, "token": "BAP1_DEPOSITO", "x": 1280.0,
+                       "y": 1240.0, "z": 0.0, "health": 100,
+                       "hostile": True, "dead": False, "attacking": True,
+                       "attack_target": 3})
+        memory = {"conduc_ferried": True}
+
+        result = POLICY.decide(observation(selected=3, actors=actors), memory)
+
+        self.assertEqual(result["summary"], "CONDUC evading active hostile fire")
+        self.assertEqual(result["action"]["type"], "move_to")
+        self.assertTrue(memory["conduc_critical_evasion_used"])
+
     def test_crawl_toggle_uses_longer_retry_window_than_regular_keys(self) -> None:
         state = observation(selected=3)
         conduc = next(item for item in state["actors"]
@@ -1177,6 +1194,9 @@ class Mission0001PolicyTests(unittest.TestCase):
         state["message"] = "OBJECTIVES COMPLETE - PRESS X TO EXIT"
         actors = state["actors"]
         by_token = {item["token"]: item for item in actors}
+        by_token["CONDUC"].update(x=1885.9, y=1152.3, boarded=True,
+                                  boarded_vehicle=11)
+        by_token["CAMION"].update(x=1862.0, y=1191.8, driver=3)
         by_token["LANCHERO"].update(x=1763.0, y=1193.0, boarded=True,
                                     boarded_vehicle=10)
         by_token["BALSA"].update(x=1763.0, y=1193.0, driver=1)
@@ -1184,23 +1204,67 @@ class Mission0001PolicyTests(unittest.TestCase):
 
         result = POLICY.decide(state, memory)
 
-        self.assertEqual(result["action"], {"type": "select_actor", "actor": 0})
-        state["selected"] = 0
-        confirmed = POLICY.decide(state, memory)
-        self.assertEqual(confirmed["action"]["type"], "move_to")
-        self.assertEqual((confirmed["action"]["x"], confirmed["action"]["y"]),
-                         POLICY.FOOT_EXIT_APPROACH_POINT[:2])
-        self.assertIn("approaching the foot exit", confirmed["summary"])
-        by_token["COMANDO"].update(
-            x=POLICY.FOOT_EXIT_APPROACH_POINT[0] + 20.0,
-            y=POLICY.FOOT_EXIT_APPROACH_POINT[1], moving=False)
+        self.assertEqual(result["action"], {"type": "select_actor", "actor": 3})
+        state["selected"] = 3
         confirmed = POLICY.decide(state, memory)
         self.assertEqual(confirmed["action"], {"type": "key", "key": "x"})
-        self.assertIn("entering the mission exit", confirmed["summary"])
-        by_token["COMANDO"].update(moving=True)
-        waiting = POLICY.decide(state, memory)
-        self.assertIsNone(waiting["action"])
-        self.assertIn("COMANDO moving to", waiting["summary"])
+        self.assertIn("CONDUC leaving its vehicle", confirmed["summary"])
+        by_token["CONDUC"].update(boarded=False, boarded_vehicle=-1,
+                                  moving=False)
+        confirmed = POLICY.decide(state, memory)
+        self.assertEqual(confirmed["action"], {"type": "key", "key": "x"})
+        self.assertIn("CONDUC entering the mission exit", confirmed["summary"])
+        by_token["CONDUC"].update(moving=True)
+        next_exit = POLICY.decide(state, memory)
+        self.assertEqual(next_exit["action"],
+                         {"type": "select_actor", "actor": 0})
+        self.assertIn("approaching the foot exit", next_exit["summary"])
+
+    def test_returns_artific_to_safe_bank_instead_of_walking_under_exit_fire(self) -> None:
+        state = observation(selected=1)
+        state["message"] = "OBJECTIVES COMPLETE - PRESS X TO EXIT"
+        by_token = {item["token"]: item for item in state["actors"]}
+        for token in ("COMANDO", "FRANCOT", "CONDUC"):
+            by_token[token]["extracted"] = True
+        by_token["LANCHERO"].update(x=1763.0, y=1193.0, boarded=True,
+                                    boarded_vehicle=10)
+        by_token["BALSA"].update(x=1763.0, y=1193.0, driver=1)
+        by_token["ARTIFIC"].update(x=1680.0, y=1193.0, boarded=False,
+                                   boarded_vehicle=-1)
+
+        first = POLICY.decide(state, {})
+        self.assertEqual(first["action"], {"type": "select_actor", "actor": 2})
+        state["selected"] = 2
+        second = POLICY.decide(state, first["memory"])
+        self.assertEqual(second["action"], {"type": "key", "key": "x"})
+        self.assertIn("boarding BALSA for safe extraction", second["summary"])
+
+        by_token["ARTIFIC"].update(boarded=True, boarded_vehicle=10)
+        third = POLICY.decide(state, second["memory"])
+        self.assertEqual(third["action"], {"type": "select_actor", "actor": 1})
+
+    def test_does_not_reboard_artific_after_ferry_reaches_safe_bank(self) -> None:
+        state = observation(selected=2)
+        state["message"] = "OBJECTIVES COMPLETE - PRESS X TO EXIT"
+        by_token = {item["token"]: item for item in state["actors"]}
+        for token in ("COMANDO", "FRANCOT", "CONDUC"):
+            by_token[token]["extracted"] = True
+        by_token["LANCHERO"].update(x=POLICY.SOUTH_BANK[0],
+                                    y=POLICY.SOUTH_BANK[1], boarded=True,
+                                    boarded_vehicle=10)
+        by_token["BALSA"].update(x=POLICY.SOUTH_BANK[0],
+                                 y=POLICY.SOUTH_BANK[1], driver=1)
+        by_token["ARTIFIC"].update(x=POLICY.SOUTH_BANK[0],
+                                   y=POLICY.SOUTH_BANK[1], boarded=False,
+                                   boarded_vehicle=-1)
+
+        result = POLICY.decide(state, {})
+
+        self.assertEqual(result["action"], {"type": "select_actor", "actor": 1})
+        state["selected"] = 1
+        result = POLICY.decide(state, result["memory"])
+        self.assertEqual(result["action"], {"type": "key", "key": "x"})
+        self.assertIn("disembarking at the safe south bank", result["summary"])
 
     def test_finishes_when_all_living_commandos_are_extracted(self) -> None:
         state = observation()
@@ -1229,6 +1293,29 @@ class Mission0001PolicyTests(unittest.TestCase):
         self.assertEqual(result["done"], "failure")
         self.assertIn("dead commando", result["summary"])
 
+    def test_artific_evades_critical_hostiles_before_starting_deposito_bomb(self) -> None:
+        artific = actor(2, "ARTIFIC", 1183.4, 656.2)
+        artific.update(crawling=True, health=40)
+        actors = observation()["actors"]
+        by_token = {item["token"]: item for item in actors}
+        by_token["ARTIFIC"].update(artific)
+        by_token["CONDUC"].update(boarded=True, boarded_vehicle=11)
+        by_token["CAMION"].update(x=1238.0, y=1212.0, vehicle_driver=3)
+        actors.append({"index": 31, "token": "PATRULLA", "x": 1200.0,
+                       "y": 700.0, "z": 0.0, "health": 100,
+                       "hostile": True, "dead": False,
+                       "attacking": False, "attack_target": -1,
+                       "attack_weapon": "METRALLETA"})
+        state = observation(selected=2, actors=actors)
+        state["objectives"][0].update(y=760.0)
+
+        result = POLICY.decide(
+            state, {"conduc_captured_camion": True, "truck_exit_started": True})
+
+        self.assertEqual(result["action"]["type"], "move_to")
+        self.assertIn("escaping immediate danger", result["summary"])
+        self.assertTrue(result["memory"]["artific_critical_evasion_used"])
+
     def test_drives_camion_to_exact_exit_before_completing_objectives(self) -> None:
         state = observation(selected=3)
         state["message"] = "OBJECTIVES COMPLETE - PRESS X TO EXIT"
@@ -1246,7 +1333,7 @@ class Mission0001PolicyTests(unittest.TestCase):
         self.assertEqual((result["action"]["x"], result["action"]["y"]),
                          POLICY.EXIT_POINT[:2])
 
-    def test_selects_foot_commando_after_truck_reaches_exit(self) -> None:
+    def test_disembarks_conduc_first_after_truck_reaches_exit(self) -> None:
         state = observation(selected=3)
         state["message"] = "OBJECTIVES COMPLETE - PRESS X TO EXIT"
         by_token = {item["token"]: item for item in state["actors"]}
@@ -1256,14 +1343,8 @@ class Mission0001PolicyTests(unittest.TestCase):
 
         result = POLICY.decide(state, {})
 
-        self.assertEqual(result["action"], {"type": "select_actor", "actor": 0})
-
-        state["selected"] = 0
-        result = POLICY.decide(state, result["memory"])
-        self.assertEqual(result["action"]["type"], "move_to")
-        self.assertEqual((result["action"]["x"], result["action"]["y"]),
-                         POLICY.FOOT_EXIT_APPROACH_POINT[:2])
-        self.assertIn("approaching the foot exit", result["summary"])
+        self.assertEqual(result["action"], {"type": "key", "key": "x"})
+        self.assertIn("CONDUC leaving its vehicle", result["summary"])
 
     def test_terminal_failure_overrides_simultaneous_completion_flag(self) -> None:
         state = observation(complete=True)
