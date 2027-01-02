@@ -101,3 +101,7 @@ La suite local completa pasó **73 pruebas**. La ejecución 074 todavía falló 
 ## Actualización de Commandos, misión 0001 (2027-01-02)
 
 La policy experimental de GamePilot ahora envía primero CAMION al waypoint interior `(960, 800)`, utilizado por el diagnóstico nativo de rutas. La suite local completa pasa **76 pruebas**. La ejecución en vivo 082 no validó la ruta: el bridge agotó el tiempo esperando la confirmación del comando 4 durante el inicio del menú. La misión sigue sin completarse ni validarse. [Detalles de la ejecución 082](docs/commandos-mission0001-gamepilot-run-082-safe-truck-route-point.md).
+
+## Prueba en vivo de Commandos — ejecución 083
+
+La ejecución 083 entró en la misión 0001, pero falló durante la interceptación de CAMION en movimiento: el fuego enemigo redujo el camión a 30 HP antes de que CONDUC subiera. El nuevo waypoint de conducción `(960, 800)` aún no se alcanzó ni se validó. La suite de 76 pruebas pasa. [Informe de la ejecución 083](docs/commandos-mission0001-gamepilot-run-083-live-intercept-failure.md).
