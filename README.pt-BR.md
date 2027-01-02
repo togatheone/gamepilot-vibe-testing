@@ -103,3 +103,8 @@ A policy experimental do GamePilot agora envia o CAMION primeiro ao waypoint int
 ## Teste ao vivo do Commandos — execução 083
 
 A execução 083 entrou na missão 0001, mas falhou durante a interceptação do CAMION em movimento: o fogo inimigo reduziu o caminhão a 30 HP antes de CONDUC embarcar. O novo waypoint de direção `(960, 800)` ainda não foi alcançado nem validado. A suíte de 76 testes passa. [Relatório da execução 083](docs/commandos-mission0001-gamepilot-run-083-live-intercept-failure.md).
+
+
+## Teste ao vivo do Commandos — execução 088
+
+A suíte da policy passa em **82 testes**. A execução 088 falhou antes do objetivo: o fogo inimigo matou CONDUC enquanto ele se aproximava do CAMION, e DEPOSITO não foi concluído. Portanto, a nova lógica de saída com o COMANDO a pé ainda não foi testada ao vivo. [Relatório da execução 088](docs/commandos-mission0001-gamepilot-run-088-foot-exit-attempt.md).
