@@ -81,3 +81,7 @@ A policy da missão 0001 agora retoma pelo estado real do motorista e mantém a 
 A policy da missão 0001 retoma pelo estado real do motorista e mantém a direção do caminhão à frente do combate enquanto CONDUC está no CAMION. A suíte passa em **66 testes**. A rodada 058 plantou a carga no DEPOSITO e levou ARTIFIC de volta na balsa, mas o runtime terminou com `complete` e `failed` ativos após a morte dos comandos: foi uma falha, não uma vitória. A policy agora dá prioridade a `failed`. Detalhes: [rodadas 055–058](docs/commandos-mission0001-gamepilot-runs-055-058.md).
 
 
+## Validação ao vivo mais recente (2027-01-02)
+
+A policy passa em **66 testes**, mas a missão 0001 ainda não foi concluída. Uma rodada limpa capturou CAMION; em seguida, a telemetria mostrou CONDUC fora do veículo e o caminhão parado após a primeira ordem de direção. O fogo inimigo encerrou o teste. A policy também passou a tratar o sinal nativo `failed` como prioritário quando aparece junto a `complete`. Detalhes: [rodadas 055–059](docs/commandos-mission0001-gamepilot-runs-055-059.md).
+
