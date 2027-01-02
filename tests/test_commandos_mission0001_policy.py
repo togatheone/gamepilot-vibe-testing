@@ -65,6 +65,43 @@ def observation(*, selected: int = 1, mission: int = 1, screen: int = 6,
 
 
 class Mission0001PolicyTests(unittest.TestCase):
+    def test_ferry_uses_fast_vehicle_order_for_camion_rendezvous(self) -> None:
+        actors = observation()["actors"]
+        by_token = {item["token"]: item for item in actors}
+        by_token["LANCHERO"].update(boarded=True, boarded_vehicle=10)
+        by_token["CONDUC"].update(boarded=True, boarded_vehicle=10)
+        state = observation(selected=1, actors=actors)
+
+        result = POLICY.decide(state, {})
+
+        self.assertEqual(result["summary"], "BALSA crossing to the CAMION rendezvous")
+        self.assertEqual(result["action"]["type"], "move_to")
+        self.assertTrue(result["action"]["fast"])
+
+    def test_resume_at_truck_warmup_waypoint_does_not_wait_for_zero_distance_move(self) -> None:
+        actors = observation()["actors"]
+        by_token = {item["token"]: item for item in actors}
+        by_token["CONDUC"].update(
+            x=POLICY.TRUCK_SAFE_ROUTE_POINT[0],
+            y=POLICY.TRUCK_SAFE_ROUTE_POINT[1],
+            boarded=True, boarded_vehicle=11)
+        by_token["CAMION"].update(
+            x=POLICY.TRUCK_SAFE_ROUTE_POINT[0],
+            y=POLICY.TRUCK_SAFE_ROUTE_POINT[1],
+            vehicle_driver=3, moving=False)
+        by_token["LANCHERO"].update(boarded=True, boarded_vehicle=10)
+        by_token["BALSA"].update(x=POLICY.SOUTH_BANK[0],
+                                 y=POLICY.SOUTH_BANK[1], vehicle_driver=1)
+        state = observation(selected=3, actors=actors)
+
+        first = POLICY.decide(state, {})
+        self.assertEqual(first["summary"], "confirming CONDUC is seated in CAMION")
+        result = POLICY.decide(state, first["memory"])
+
+        self.assertEqual(result["summary"], "ARTIFIC boarding BALSA")
+        self.assertTrue(result["memory"]["truck_drive_route_ready"])
+        self.assertEqual(result["action"], {"type": "select_actor", "actor": 2})
+
     def test_evasion_recognizes_live_hp_field_when_actor_is_critically_wounded(self) -> None:
         wounded = {"index": 3, "x": 1000.0, "y": 1000.0, "z": 0.0, "hp": 40}
         hostile = {"index": 90, "token": "GUARD", "x": 1400.0,
