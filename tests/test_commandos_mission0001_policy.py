@@ -584,13 +584,13 @@ class Mission0001PolicyTests(unittest.TestCase):
         by_token["CAMION"].update(x=1360.0, moving=True)
         confirmed = POLICY.decide(observation(selected=3, actors=actors), memory)
         self.assertTrue(memory["truck_drive_route_ready"])
-        self.assertIn("CAMION", confirmed["summary"])
+        self.assertIn("BALSA", confirmed["summary"])
 
         by_token["CONDUC"].update(boarded=False, boarded_vehicle=-1)
         by_token["CAMION"].update(vehicle_driver=-1)
         result = POLICY.decide(observation(selected=3, actors=actors), memory)
         self.assertTrue(memory["conduc_captured_camion"])
-        self.assertNotIn("boarding CAMION", result["summary"])
+        self.assertIn("reboarding CAMION", result["summary"])
 
     def test_reboards_camion_if_drive_order_drops_conduc_to_ground(self) -> None:
         actors = observation()["actors"]
@@ -967,18 +967,13 @@ class Mission0001PolicyTests(unittest.TestCase):
         by_token["CAMION"].update(x=1460.0, y=1212.0, moving=True)
         result = next_action()
         self.assertTrue(by_token["CAMION"]["moving"])
-        self.assertIn("CAMION", result["summary"])
+        self.assertIn("BALSA", result["summary"])
 
-        # Keep CONDUC selected until the exit route is completed.
+        # Keep the truck staged while ARTIFIC is brought to DEPOSITO.
         by_token["LANCHERO"].update(x=248.321, y=2141.08, moving=False)
         by_token["BALSA"].update(x=248.321, y=2141.08, moving=False)
         result = next_action()
-        self.assertIsNone(result["action"])
-        self.assertIn("waiting for CAMION", result["summary"])
-        by_token["CAMION"].update(x=POLICY.EXIT_POINT[0],
-                                  y=POLICY.EXIT_POINT[1], moving=False)
-        result = next_action()
-        self.assertEqual(result["action"], {"type": "key", "key": "x"})
+        self.assertIn("BALSA", result["summary"])
 
         # ARTIFIC boards BALSA, is carried to DEPOSITO, and receives B.
         state["selected"] = 1
@@ -1332,6 +1327,25 @@ class Mission0001PolicyTests(unittest.TestCase):
         self.assertEqual(result["action"]["actor"], 3)
         self.assertEqual((result["action"]["x"], result["action"]["y"]),
                          POLICY.EXIT_POINT[:2])
+
+    def test_stages_captured_truck_until_deposito_is_complete(self) -> None:
+        actors = observation()["actors"]
+        by_token = {item["token"]: item for item in actors}
+        by_token["CONDUC"].update(boarded=True, boarded_vehicle=11)
+        by_token["CAMION"].update(vehicle_driver=3, x=1450.0, y=1450.0)
+        state = observation(selected=3, actors=actors)
+        state["objectives"] = [{"token": "DEPOSITO", "completed": False,
+                                "x": 1230.0, "y": 760.0, "z": 0.0}]
+        memory = {"conduc_captured_camion": True,
+                  "conduc_capture_confirmations": 2,
+                  "truck_drive_route_started": True,
+                  "truck_drive_route_ready": True,
+                  "truck_drive_start_position": [1450.0, 1450.0, 0.0]}
+
+        result = POLICY.decide(state, memory)
+
+        self.assertFalse(memory.get("truck_exit_started", False))
+        self.assertNotIn("driving toward extraction", result["summary"])
 
     def test_disembarks_conduc_first_after_truck_reaches_exit(self) -> None:
         state = observation(selected=3)
