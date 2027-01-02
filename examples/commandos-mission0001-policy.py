@@ -139,6 +139,36 @@ def _drive_vehicle(actor: dict, vehicle: dict, point: tuple[float, float, float]
     return vehicle.get("vehicle_driver") == actor["index"]
 
 
+def _defensive_attack(observation: dict, actor: dict, memory: dict) -> dict | None:
+    if actor.get("dead") or actor.get("extracted"):
+        return None
+    hostiles = [item for item in observation.get("actors", [])
+                if item.get("hostile") and not item.get("dead") and
+                (item.get("attack_target") == actor["index"] or
+                 (item.get("attacking") and
+                  _distance(item, actor) <= 320.0))]
+    if not hostiles:
+        return None
+    target = min(hostiles, key=lambda item: _distance(actor, item))
+    firearms = [weapon for weapon in actor.get("weapons", [])
+                if weapon not in ("CUCHILLO", "JERINGA", "GRANADA") and
+                actor.get("ammo", {}).get(weapon, -1) != 0]
+    if not firearms:
+        return None
+    weapon = firearms[0]
+    if actor.get("current_weapon") != weapon:
+        return {"type": "select_weapon", "actor": actor["index"],
+                "weapon": weapon}
+    now = time.monotonic()
+    previous = memory.get("defensive_attack", {})
+    if (previous.get("target") == target["index"] and
+            now - float(previous.get("at", 0.0)) < 1.5):
+        return None
+    memory["defensive_attack"] = {"target": target["index"], "at": now}
+    return {"type": "attack", "actor": actor["index"],
+            "target": target["index"]}
+
+
 def _stand_candidates(center: tuple[float, float, float], radius: float,
                       map_size: list[int] | tuple[int, int] | dict | None = None) -> list[list[float]]:
     width = height = 0.0
@@ -366,6 +396,11 @@ def decide(observation: dict, memory: dict) -> dict:
 
     lanchero, balsa = actors["LANCHERO"], actors["BALSA"]
     conduc, camion, artific = actors["CONDUC"], actors["CAMION"], actors["ARTIFIC"]
+    defensive_action = _defensive_attack(observation, conduc, memory)
+    if defensive_action:
+        return {"action": defensive_action,
+                "summary": "CONDUC defending against nearby hostile fire",
+                "memory": memory}
     if memory.get("truck_exit_started") and "truck_exit_order_time" not in memory:
         # Older checkpoints used this flag only after an exit order had been
         # issued; treat those sessions as past the new route-confirmation gate.
