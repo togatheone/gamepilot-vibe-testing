@@ -307,6 +307,22 @@ def decide(observation: dict, memory: dict) -> dict:
 
     lanchero, balsa = actors["LANCHERO"], actors["BALSA"]
     conduc, camion, artific = actors["CONDUC"], actors["CAMION"], actors["ARTIFIC"]
+    if _drive_vehicle(conduc, camion, EXIT_POINT):
+        memory["conduc_captured_camion"] = True
+    conduc_captured = memory.get("conduc_captured_camion", False)
+    if conduc_captured and not memory.get("truck_exit_started"):
+        if _distance(camion, EXIT_POINT) <= 180.0:
+            memory["truck_exit_started"] = True
+        else:
+            action = _move(observation, conduc, EXIT_POINT,
+                           "truck-to-exit", memory,
+                           retarget_while_moving=True)
+            if action and action.get("type") == "move_to":
+                memory["truck_exit_started"] = True
+            if action:
+                return {"action": action,
+                        "summary": "CAMION driving toward extraction after capture",
+                        "memory": memory}
     deposit = next((item for item in observation.get("objectives", [])
                     if item["token"].upper() == "DEPOSITO"), None)
     if deposit is None:
@@ -321,7 +337,7 @@ def decide(observation: dict, memory: dict) -> dict:
 
     # Capture the truck at the authored CAMION patrol waypoint. The boat and
     # CONDUC approach independently, matching the route validated by the port.
-    if not _drive_vehicle(conduc, camion, INTERCEPT):
+    if not conduc_captured:
         if not _boarded(lanchero, balsa):
             if _distance(lanchero, balsa) > BOARD_DISTANCE:
                 action = _move(observation, lanchero,
@@ -356,6 +372,27 @@ def decide(observation: dict, memory: dict) -> dict:
             action = _key(observation, conduc, "x", "leave-balsa-conduc", memory)
             return {"action": action, "summary": "CONDUC disembarking near the truck route", "memory": memory}
         if memory.get("conduc_ferried"):
+            # Start the return leg as soon as CONDUC is ashore. This gets
+            # LANCHERO away from the exposed north bank while CONDUC stages
+            # for the truck; the next policy steps can still control CONDUC
+            # while the BALSA continues moving.
+            if not memory.get("balsa_return_started"):
+                return_distance = _distance(lanchero, SOUTH_BANK)
+                previous_order = memory.get("move_order", {})
+                if return_distance <= BOARD_DISTANCE:
+                    memory["balsa_return_started"] = True
+                elif previous_order.get("tag") == "balsa-return-after-conduc":
+                    memory["balsa_return_started"] = True
+                elif not lanchero.get("moving"):
+                    action = _move(observation, lanchero, SOUTH_BANK,
+                                   "balsa-return-after-conduc", memory)
+                    if action and action.get("type") == "move_to":
+                        memory["balsa_return_started"] = True
+                    if action:
+                        return {"action": action,
+                                "summary": "BALSA returning south after CONDUC disembarks",
+                                "memory": memory}
+
             map_size = observation.get("map_size") or (0, 0)
             if isinstance(map_size, dict):
                 width, height = map_size.get("width", 0), map_size.get("height", 0)
@@ -411,41 +448,72 @@ def decide(observation: dict, memory: dict) -> dict:
 
     # Return the ferry for ARTIFIC, carry him to the authored deposit zone,
     # and plant the charge with the normal B input.
-    if not deposit.get("completed") and not memory.get("bomb_started"):
+    if not deposit.get("completed"):
         landing = (deposit["x"], deposit["y"] - 100.0, deposit["z"])
         if not _boarded(artific, balsa) and _distance(artific, deposit) <= 250.0:
             if artific.get("planting_bomb"):
                 memory["bomb_started"] = True
-                return {"action": None, "summary": "ARTIFIC planting the DEPOSITO charge", "memory": memory}
-            action = _key(observation, artific, "b", "plant-deposito", memory)
-            return {"action": action, "summary": "ARTIFIC placing the time bomb", "memory": memory}
-        if not _boarded(artific, balsa):
-            if _distance(lanchero, SOUTH_BANK) > BOARD_DISTANCE and not lanchero.get("moving"):
-                action = _move(observation, lanchero, SOUTH_BANK, "boat-to-artific", memory)
-                return {"action": action, "summary": "BALSA returning for ARTIFIC", "memory": memory}
-            if _distance(lanchero, artific) > BOARD_DISTANCE:
-                action = _move(observation, lanchero,
-                               (artific["x"], artific["y"], artific["z"]),
-                               "boat-pickup-artific", memory, BOARD_DISTANCE)
-                return {"action": action, "summary": "BALSA approaching ARTIFIC", "memory": memory}
-            action = _key(observation, artific, "x", "board-artific", memory)
-            return {"action": action, "summary": "ARTIFIC boarding BALSA", "memory": memory}
-        if _distance(lanchero, landing) > BOARD_DISTANCE and not lanchero.get("moving"):
-            action = _move(observation, lanchero, landing, "boat-to-deposito", memory)
-            return {"action": action, "summary": "BALSA carrying ARTIFIC to DEPOSITO", "memory": memory}
-        if _boarded(artific, balsa):
-            if _distance(artific, landing) <= BOARD_DISTANCE:
-                action = _key(observation, artific, "x", "leave-balsa", memory)
-                return {"action": action, "summary": "ARTIFIC disembarking near DEPOSITO", "memory": memory}
-            return {"action": None, "summary": "waiting for BALSA to reach the landing", "memory": memory}
-        if _distance(artific, deposit) > 250.0:
-            action = _move(observation, artific, landing, "artific-to-deposito", memory)
-            return {"action": action, "summary": "ARTIFIC approaching the DEPOSITO objective", "memory": memory}
-        if artific.get("planting_bomb"):
-            memory["bomb_started"] = True
-            return {"action": None, "summary": "ARTIFIC planting the DEPOSITO charge", "memory": memory}
-        action = _key(observation, artific, "b", "plant-deposito", memory)
-        return {"action": action, "summary": "ARTIFIC placing the time bomb", "memory": memory}
+            if not memory.get("bomb_started") and not memory.get("bomb_cursor_positioned"):
+                action = _move(observation, artific,
+                               (artific["x"], artific["y"], artific.get("z", 0.0)),
+                               "position-cursor-on-artific-for-bomb", memory,
+                               tolerance=-1.0)
+                if action and action.get("type") == "move_to":
+                    memory["bomb_cursor_positioned"] = True
+                if action:
+                    return {"action": action,
+                            "summary": "placing bomb cursor on ARTIFIC",
+                            "memory": memory}
+                if not memory.get("bomb_cursor_positioned"):
+                    return {"action": None,
+                            "summary": "waiting to position bomb cursor on ARTIFIC",
+                            "memory": memory}
+            if not memory.get("bomb_started"):
+                action = _key(observation, artific, "b", "plant-deposito", memory)
+                return {"action": action, "summary": "ARTIFIC placing the time bomb", "memory": memory}
+            if not memory.get("balsa_return_after_artific_started"):
+                return_distance = _distance(lanchero, SOUTH_BANK)
+                previous_order = memory.get("move_order", {})
+                if return_distance <= BOARD_DISTANCE:
+                    memory["balsa_return_after_artific_started"] = True
+                elif previous_order.get("tag") == "balsa-return-after-artific":
+                    memory["balsa_return_after_artific_started"] = True
+                elif not lanchero.get("moving"):
+                    action = _move(observation, lanchero, SOUTH_BANK,
+                                   "balsa-return-after-artific", memory)
+                    if action and action.get("type") == "move_to":
+                        memory["balsa_return_after_artific_started"] = True
+                    if action:
+                        return {"action": action,
+                                "summary": "BALSA leaving DEPOSITO after ARTIFIC disembarks",
+                                "memory": memory}
+            if artific.get("planting_bomb"):
+                return {"action": None,
+                        "summary": "ARTIFIC planting the DEPOSITO charge",
+                        "memory": memory}
+        if not memory.get("bomb_started"):
+            if not _boarded(artific, balsa):
+                if _distance(lanchero, SOUTH_BANK) > BOARD_DISTANCE and not lanchero.get("moving"):
+                    action = _move(observation, lanchero, SOUTH_BANK, "boat-to-artific", memory)
+                    return {"action": action, "summary": "BALSA returning for ARTIFIC", "memory": memory}
+                if _distance(lanchero, artific) > BOARD_DISTANCE:
+                    action = _move(observation, lanchero,
+                                   (artific["x"], artific["y"], artific["z"]),
+                                   "boat-pickup-artific", memory, BOARD_DISTANCE)
+                    return {"action": action, "summary": "BALSA approaching ARTIFIC", "memory": memory}
+                action = _key(observation, artific, "x", "board-artific", memory)
+                return {"action": action, "summary": "ARTIFIC boarding BALSA", "memory": memory}
+            if _distance(lanchero, landing) > BOARD_DISTANCE and not lanchero.get("moving"):
+                action = _move(observation, lanchero, landing, "boat-to-deposito", memory)
+                return {"action": action, "summary": "BALSA carrying ARTIFIC to DEPOSITO", "memory": memory}
+            if _boarded(artific, balsa):
+                if _distance(artific, landing) <= BOARD_DISTANCE:
+                    action = _key(observation, artific, "x", "leave-balsa", memory)
+                    return {"action": action, "summary": "ARTIFIC disembarking near DEPOSITO", "memory": memory}
+                return {"action": None, "summary": "waiting for BALSA to reach the landing", "memory": memory}
+            if _distance(artific, deposit) > 250.0:
+                action = _move(observation, artific, landing, "artific-to-deposito", memory)
+                return {"action": action, "summary": "ARTIFIC approaching the DEPOSITO objective", "memory": memory}
 
     # Get ARTIFIC back into the captured truck before sending it to the
     # authored extraction point. The ferry retrieves the two commandos on the
