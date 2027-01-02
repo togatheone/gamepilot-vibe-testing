@@ -163,9 +163,13 @@ def _drive_vehicle(actor: dict, vehicle: dict, point: tuple[float, float, float]
     return vehicle.get("vehicle_driver") == actor["index"]
 
 
-def _defensive_attack(observation: dict, actor: dict, memory: dict) -> dict | None:
+def _defensive_attack(observation: dict, actor: dict, memory: dict,
+                     namespace: str = "") -> dict | None:
     if actor.get("dead") or actor.get("extracted"):
         return None
+    suffix = f"_{namespace}" if namespace else ""
+    attack_key = f"defensive_attack{suffix}"
+    hold_key = f"defensive_hold{suffix}"
     hostiles = [item for item in observation.get("actors", [])
                 if item.get("hostile") and not item.get("dead") and
                 (item.get("attack_target") == actor["index"] or
@@ -173,9 +177,10 @@ def _defensive_attack(observation: dict, actor: dict, memory: dict) -> dict | No
                   _distance(item, actor) <= 320.0) or
                  _distance(item, actor) <= 180.0)]
     if not hostiles:
-        memory.pop("defensive_attack", None)
+        memory.pop(attack_key, None)
+        memory.pop(hold_key, None)
         return None
-    previous = memory.get("defensive_attack", {})
+    previous = memory.get(attack_key, {})
 
     def threat_priority(item: dict) -> tuple[int, int, int, float]:
         weapon = str(item.get("attack_weapon", "")).upper()
@@ -213,9 +218,10 @@ def _defensive_attack(observation: dict, actor: dict, memory: dict) -> dict | No
     now = time.monotonic()
     if (previous.get("target") == target["index"] and
             now - float(previous.get("at", 0.0)) < 0.75):
-        memory["defensive_hold"] = True
+        memory[hold_key] = True
         return None
-    memory["defensive_attack"] = {"target": target["index"], "at": now}
+    memory[attack_key] = {"target": target["index"], "at": now}
+    memory.pop(hold_key, None)
     return {"type": "attack", "actor": actor["index"],
             "target": target["index"]}
 
@@ -401,17 +407,18 @@ def _safe_move(observation: dict, actor: dict,
 
 def _evasion_center(actor: dict, observation: dict,
                     distance: float = 320.0) -> tuple[float, float, float] | None:
+    critical_health = int(actor.get("health", actor.get("hp", 100))) <= 70
     threats = [item for item in observation.get("actors", [])
                if item.get("hostile") and not item.get("dead") and
                (item.get("attacking") or
-                item.get("attack_target") == actor["index"])]
+                item.get("attack_target") == actor["index"] or
+                (critical_health and _distance(actor, item) <= 320.0))]
     if not threats:
         return None
     closest_threat = min(_distance(actor, item) for item in threats)
     # The adapter's live Commandos telemetry uses `hp`; synthetic policy
     # fixtures and some game adapters use `health`. Accept both so an injured
     # actor actually switches to evasive movement under direct fire.
-    critical_health = int(actor.get("health", actor.get("hp", 100))) <= 50
     if closest_threat <= 280.0 and not critical_health:
         return None
     actor_map_y = actor["y"] * 9.0 / 14.0 - actor.get("z", 0.0)
@@ -456,7 +463,9 @@ def decide(observation: dict, memory: dict) -> dict:
         exit_actors = _actors(observation)
         exit_truck = exit_actors.get("CAMION")
         exit_driver = exit_actors.get("CONDUC")
-        exit_order = ("COMANDO", "FRANCOT", "ARTIFIC", "LANCHERO", "CONDUC")
+        # CONDUC is still under fire at the truck exit in live run 096. Extract
+        # him before sending the other squad members across the map on foot.
+        exit_order = ("CONDUC", "COMANDO", "FRANCOT")
         if (exit_truck and exit_driver and
                 _drive_vehicle(exit_driver, exit_truck, EXIT_POINT) and
                 not exit_truck.get("extracted") and
@@ -467,11 +476,12 @@ def decide(observation: dict, memory: dict) -> dict:
             return {"action": action,
                     "summary": "CAMION reaching the exact mission exit",
                     "memory": memory}
-        command = next((exit_actors.get(token) for token in exit_order
-                        if exit_actors.get(token) and
-                        not exit_actors[token].get("dead") and
-                        not exit_actors[token].get("extracted")), None)
-        if command:
+        moving_exit_actors = []
+        for token in exit_order:
+            command = exit_actors.get(token)
+            if (not command or command.get("dead") or
+                    command.get("extracted")):
+                continue
             if command.get("boarded"):
                 action = _key(observation, command, "x",
                               f"objective-exit-disembark-{command['token']}",
@@ -480,9 +490,8 @@ def decide(observation: dict, memory: dict) -> dict:
                         "summary": f"{command['token']} leaving its vehicle at the exit",
                         "memory": memory}
             if command.get("moving") or command.get("extracting"):
-                return {"action": None,
-                        "summary": f"{command['token']} moving to the mission exit",
-                        "memory": memory}
+                moving_exit_actors.append(command["token"])
+                continue
             exit_point = (FOOT_EXIT_POINT if command["token"] in
                           ("COMANDO", "FRANCOT") else EXIT_POINT)
             command_distance = _distance(command, exit_point)
@@ -498,6 +507,95 @@ def decide(observation: dict, memory: dict) -> dict:
                           f"objective-exit-confirm-{command['token']}", memory)
             return {"action": action,
                     "summary": f"{command['token']} entering the mission exit",
+                    "memory": memory}
+        if moving_exit_actors:
+            memory["exit_actors_in_motion"] = moving_exit_actors
+        # The truck exit is under heavy fire. Run 103 showed LANCHERO dying
+        # while walking the last 45 units there, so bring the ferry team back
+        # to the safer south bank and use the foot exit instead.
+        artific = exit_actors.get("ARTIFIC")
+        lanchero = exit_actors.get("LANCHERO")
+        balsa = exit_actors.get("BALSA")
+        if (artific and lanchero and balsa and
+                not artific.get("dead") and not artific.get("extracted") and
+                not lanchero.get("dead") and not lanchero.get("extracted")):
+            if not _boarded(lanchero, balsa):
+                if _distance(lanchero, balsa) > BOARD_DISTANCE:
+                    if not lanchero.get("moving"):
+                        action = _move(observation, lanchero,
+                                       (balsa["x"], balsa["y"], balsa["z"]),
+                                       "extract-lanchero-board-balsa", memory,
+                                       BOARD_DISTANCE)
+                        return {"action": action,
+                                "summary": "LANCHERO approaching BALSA for safe extraction",
+                                "memory": memory}
+                    return {"action": None,
+                            "summary": "LANCHERO reaching BALSA for safe extraction",
+                            "memory": memory}
+                action = _key(observation, lanchero, "x",
+                              "extract-lanchero-board-balsa", memory)
+                return {"action": action,
+                        "summary": "LANCHERO boarding BALSA for safe extraction",
+                        "memory": memory}
+            ferry_at_safe_bank = _distance(lanchero, SOUTH_BANK) <= BOARD_DISTANCE
+            if not _boarded(artific, balsa) and not ferry_at_safe_bank:
+                if _distance(lanchero, artific) > BOARD_DISTANCE:
+                    if not lanchero.get("moving"):
+                        action = _move(observation, lanchero,
+                                       (artific["x"], artific["y"], artific["z"]),
+                                       "extract-balsa-pickup-artific", memory,
+                                       BOARD_DISTANCE)
+                        return {"action": action,
+                                "summary": "BALSA approaching ARTIFIC for safe extraction",
+                                "memory": memory}
+                    return {"action": None,
+                            "summary": "BALSA reaching ARTIFIC for safe extraction",
+                            "memory": memory}
+                action = _key(observation, artific, "x",
+                              "extract-artific-board-balsa", memory)
+                return {"action": action,
+                        "summary": "ARTIFIC boarding BALSA for safe extraction",
+                        "memory": memory}
+            if _distance(lanchero, SOUTH_BANK) > BOARD_DISTANCE:
+                if not lanchero.get("moving"):
+                    action = _move(observation, lanchero, SOUTH_BANK,
+                                   "extract-ferry-to-south-bank", memory)
+                    return {"action": action,
+                            "summary": "BALSA carrying ARTIFIC to the safe south bank",
+                            "memory": memory}
+                return {"action": None,
+                        "summary": "BALSA carrying ARTIFIC to the safe south bank",
+                        "memory": memory}
+            for command in (artific, lanchero):
+                if command.get("boarded"):
+                    action = _key(observation, command, "x",
+                                  f"extract-{command['token'].lower()}-disembark-south-bank",
+                                  memory)
+                    return {"action": action,
+                            "summary": f"{command['token']} disembarking at the safe south bank",
+                            "memory": memory}
+        for token in ("ARTIFIC", "LANCHERO"):
+            command = exit_actors.get(token)
+            if (not command or command.get("dead") or command.get("extracted") or
+                    _distance(command, SOUTH_BANK) > 340.0):
+                continue
+            if command.get("moving") or command.get("extracting"):
+                moving_exit_actors.append(token)
+                continue
+            if _distance(command, FOOT_EXIT_POINT) > 65.0:
+                action = _move(observation, command, FOOT_EXIT_POINT,
+                               f"safe-bank-foot-exit-{token.lower()}", memory,
+                               tolerance=45.0, retarget_while_moving=True)
+            else:
+                action = _key(observation, command, "x",
+                              f"safe-bank-foot-exit-confirm-{token.lower()}", memory)
+            return {"action": action,
+                    "summary": f"{token} entering the safe foot exit",
+                    "memory": memory}
+        if moving_exit_actors:
+            return {"action": None,
+                    "summary": "team members moving through mission exits: " +
+                               ", ".join(moving_exit_actors),
                     "memory": memory}
         return {"action": None,
                 "summary": "waiting for mission-complete confirmation",
@@ -607,8 +705,20 @@ def decide(observation: dict, memory: dict) -> dict:
               item.get("attacking")) and _distance(item, conduc) <= 180.0)
             for item in observation.get("actors", []))
     )
-    if not vehicle_priority:
-        evasion_center = _evasion_center(conduc, observation)
+    critical_conduc_health = int(conduc.get("health", conduc.get("hp", 100))) <= 70
+    critical_threat_close = any(
+        item.get("hostile") and not item.get("dead") and
+        (item.get("attacking") or item.get("attack_target") == conduc["index"]) and
+        _distance(conduc, item) <= 180.0
+        for item in observation.get("actors", []))
+    critical_evasion_available = (
+        vehicle_priority and critical_conduc_health and
+        critical_threat_close and
+        not conduc.get("boarded") and
+        not memory.get("conduc_critical_evasion_used"))
+    if not vehicle_priority or critical_evasion_available:
+        evasion_center = _evasion_center(
+            conduc, observation, distance=150.0 if critical_evasion_available else 320.0)
     else:
         evasion_center = None
     if evasion_center is not None:
@@ -624,6 +734,8 @@ def decide(observation: dict, memory: dict) -> dict:
         if (evasion_action or conduc.get("moving") or
                 memory.get("move_order", {}).get("tag") ==
                 "conduc-active-fire-evasion"):
+            if critical_evasion_available and evasion_action:
+                memory["conduc_critical_evasion_used"] = True
             return {"action": evasion_action,
                     "summary": "CONDUC evading active hostile fire",
                     "memory": memory}
@@ -943,6 +1055,20 @@ def decide(observation: dict, memory: dict) -> dict:
                         "memory": memory}
             if artific.get("planting_bomb"):
                 memory["bomb_started"] = True
+            artific_health = int(artific.get("health", artific.get("hp", 100)))
+            if (not memory.get("bomb_started") and artific_health <= 70 and
+                    not memory.get("artific_critical_evasion_used")):
+                evasion_center = _evasion_center(
+                    artific, observation, distance=140.0)
+                if evasion_center is not None:
+                    action = _move(observation, artific, evasion_center,
+                                   "artific-critical-evasion", memory,
+                                   tolerance=35.0, retarget_while_moving=True)
+                    if action and action.get("type") == "move_to":
+                        memory["artific_critical_evasion_used"] = True
+                    return {"action": action,
+                            "summary": "ARTIFIC escaping immediate danger before the bomb",
+                            "memory": memory}
             if not memory.get("bomb_started") and not memory.get("bomb_cursor_positioned"):
                 action = _move(observation, artific,
                                (artific["x"], artific["y"], artific.get("z", 0.0)),
