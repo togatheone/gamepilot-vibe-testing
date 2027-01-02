@@ -165,9 +165,23 @@ class CommandosAdapter:
         """Return coarse mission facts for compact policy-run diagnostics."""
         tracked = ("LANCHERO", "CONDUC", "COMANDO", "ARTIFIC", "FRANCOT",
                    "BARRIL1", "BALSA", "CAMION")
-        actors = {actor["token"].upper(): actor
-                  for actor in observation.get("actors", [])
-                  if actor["token"].upper() in tracked}
+        grouped = {}
+        for actor in observation.get("actors", []):
+            token = actor["token"].upper()
+            if token in tracked:
+                grouped.setdefault(token, []).append(actor)
+        actors = {token: candidates[-1] for token, candidates in grouped.items()}
+        # Mission state can expose a dummy BALSA at (0, 0) alongside the live
+        # vehicle record. Match policy resolution by choosing the candidate
+        # nearest LANCHERO so run traces describe the same boat the pilot uses.
+        if len(grouped.get("BALSA", [])) > 1 and "LANCHERO" in actors:
+            lanchero = actors["LANCHERO"]
+            actors["BALSA"] = min(
+                grouped["BALSA"],
+                key=lambda boat: math.hypot(
+                    boat["x"] - lanchero["x"],
+                    (boat["y"] - lanchero["y"]) * 9 / 14 -
+                    (boat["z"] - lanchero["z"])))
         objectives = {
             item["token"].upper(): {
                 "completed": item["completed"],
