@@ -105,3 +105,8 @@ The experimental GamePilot policy now sends CAMION first to the native diagnosti
 ## Live Commandos test — run 083
 
 Run 083 entered mission 0001 but failed during the moving CAMION intercept: hostile fire reduced the truck to 30 HP before CONDUC boarded. The new `(960, 800)` driving waypoint was not reached or validated. The 76-test suite passes. [Run 083 report](docs/commandos-mission0001-gamepilot-run-083-live-intercept-failure.md).
+
+
+## Live Commandos test — run 088
+
+The policy suite passes **82 tests**. Run 088 failed before the objective: enemy fire killed CONDUC while he approached CAMION, and DEPOSITO was not completed. The updated foot-commando exit handling therefore remains untested in live play. [Run 088 report](docs/commandos-mission0001-gamepilot-run-088-foot-exit-attempt.md).
