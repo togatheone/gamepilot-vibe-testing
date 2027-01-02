@@ -52,14 +52,14 @@ When asking an AI to help with a run, share the adapter contract, relevant polic
 
 The adapter also reads per-actor `planting_bomb` and `extracting` states. Compact traces include ARTIFIC, FRANCOT, CAMION, and every mission objective with completion and interaction flags. These signals support policies for bomb objectives and extraction; the included Commandos policy still covers mission 0000 only.
 
-`examples/commandos-mission0001-policy.py` is an experimental GamePilot policy for mission 0001. It plans ferry transport, truck capture, the explosive objective, and extraction. The local suite passes 54 tests. Runs 050–053 tested hostile priority and evasion. Direct evasion extended CONDUC's survival to step 362, but he died about 863 units from the driver's seat before CAMION capture. The local suite passes 59 tests, including direct evasion and critical-health retreat; full mission completion and Switch hardware remain unverified. See the [runs 050–053 report](docs/commandos-mission0001-gamepilot-runs-050-053.md), [run 049 report](docs/commandos-mission0001-gamepilot-run-049.md), and [runs 044–048](docs/commandos-mission0001-gamepilot-runs-044-047.md).
+`examples/commandos-mission0001-policy.py` is an experimental first policy for mission 0001. It uses authored waypoints to intercept CAMION, probes nearby navmesh routes to reduce hostile exposure, ferries ARTIFIC to DEPOSITO, places the charge, and plans extraction using ordinary SDL inputs. Twenty-four unit tests cover its main transitions, including duplicate vehicle telemetry, restart recovery, movement-aware boarding, and fatal-state reporting. Live Ruzu runs ferried CONDUC across the river, but the navmesh returned no reachable truck approach from the landing point and active patrols killed him. The policy now stops with a failure result when a required actor dies; full-mission completion remains unverified.
 
 ## Included examples
 
 - `plugin-demo.py`: minimal local policy contract.
 - `grid-collect-game.py`: a small self-contained game with a key and an exit.
 - `commandos-mission0000-policy.py` and `commandos-sdmc-adapter.py`: a real-game integration example for one specific port.
-- `commandos-mission0001-policy.py`: experimental mission strategy; live truck capture and bomb planting are verified separately, while full-mission completion remains unverified.
+- `commandos-mission0001-policy.py`: experimental mission strategy, not yet validated in a full emulator run.
 - `template.json`: starter visual plan.
 - `authoring-checklist.pt-BR.md`: policy authoring checklist.
 
@@ -68,4 +68,8 @@ The grid example completes in 13 steps. It demonstrates the policy contract in a
 ## Limits
 
 The visual adapter uses local image matching and desktop input. Plugin mode depends on the game-specific adapter and interfaces. Commandos has been validated with the native port bridge; this package has not yet been validated against a second external game.
+
+## Update: Commandos mission 0001 live run 054
+
+Run 054 reached the ferry rendezvous, but the pilot stalled before disembarking CONDUC and did not complete the mission. We found two causes: defensive actions could take priority while CONDUC was aboard BALSA, and the telemetry trace could select a duplicate dummy BALSA record at `(0, 0)`. The policy now suppresses those defensive orders during the ferry ride, and trace resolution picks the BALSA closest to LANCHERO. A regression test covers the duplicate-record case. The full unit suite passes (60 tests); these follow-up changes still need a fresh live Ruzu run. See [the run 054 report](docs/commandos-mission0001-gamepilot-run-054-followup.md).
 
