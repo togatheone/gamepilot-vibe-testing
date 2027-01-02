@@ -183,6 +183,7 @@ class CommandosAdapter:
             "screen": observation.get("screen_name"),
             "complete": observation.get("complete", False),
             "failed": observation.get("failed", False),
+            "selected_actor": observation.get("selected"),
             "radio_complete": objectives.get("RADIOEXP", {}).get("completed"),
             "objectives": objectives,
             "actors": {},
