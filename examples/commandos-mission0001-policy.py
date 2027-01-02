@@ -23,10 +23,9 @@ _adapter_module = importlib.util.module_from_spec(_adapter_spec)
 _adapter_spec.loader.exec_module(_adapter_module)
 
 
-# The initial landing point near (1155, 1152) produced no reachable foot
-# routes in Ruzu. Telemetry from mission 0001 found all nine truck approaches
-# reachable after the raft carried CONDUC to this farther north-bank point.
-INTERCEPT = (1190.8, 1226.2, 0.0)
+# Land farther along the truck's authored route so CONDUC can intercept it
+# near (1474, 1449), instead of chasing the vehicle from behind on foot.
+INTERCEPT = (1474.0, 1449.0, 0.0)
 TRUCK_ROUTE_POINT = (1474.0, 1449.0, 0.0)
 SOUTH_BANK = (248.321, 2141.08, 0.0)
 EXIT_POINT = (1863.0, 1193.0, 0.0)
@@ -35,6 +34,9 @@ EXIT_POINT = (1863.0, 1193.0, 0.0)
 # from the capture position produced no route in the live GamePilot trace.
 TRUCK_DRIVE_ROUTE_POINT = (960.0, 800.0, 0.0)
 TRUCK_FERRY_DOCK = (1763.0, 1193.0, 0.0)
+# A short retreat clears the truck's boarding area. Returning the ferry all
+# the way to SOUTH_BANK left ARTIFIC exposed long enough to die under fire.
+TRUCK_FERRY_CLEAR_POINT = (1575.0, 1193.0, 0.0)
 BOARD_DISTANCE = 115.0
 TRUCK_INTERCEPT_ACTIVATION_DISTANCE = 280.0
 MOVE_REISSUE_SECONDS = 8.0
@@ -581,25 +583,14 @@ def decide(observation: dict, memory: dict) -> dict:
             if not memory.get("bomb_started"):
                 action = _key(observation, artific, "b", "plant-deposito", memory)
                 return {"action": action, "summary": "ARTIFIC placing the time bomb", "memory": memory}
-            if not memory.get("balsa_return_after_artific_started"):
-                return_distance = _distance(lanchero, SOUTH_BANK)
-                previous_order = memory.get("move_order", {})
-                if return_distance <= BOARD_DISTANCE:
-                    memory["balsa_return_after_artific_started"] = True
-                elif previous_order.get("tag") == "balsa-return-after-artific":
-                    memory["balsa_return_after_artific_started"] = True
-                elif not lanchero.get("moving"):
-                    action = _move(observation, lanchero, SOUTH_BANK,
-                                   "balsa-return-after-artific", memory)
-                    if action and action.get("type") == "move_to":
-                        memory["balsa_return_after_artific_started"] = True
-                    if action:
-                        return {"action": action,
-                                "summary": "BALSA leaving DEPOSITO after ARTIFIC disembarks",
-                                "memory": memory}
             if artific.get("planting_bomb"):
                 return {"action": None,
                         "summary": "ARTIFIC planting the DEPOSITO charge",
+                        "memory": memory}
+            if not _boarded(artific, balsa):
+                action = _key(observation, artific, "x", "board-balsa-after-bomb", memory)
+                return {"action": action,
+                        "summary": "ARTIFIC boarding BALSA after planting the bomb",
                         "memory": memory}
         if not memory.get("bomb_started"):
             if not _boarded(artific, balsa):
@@ -658,7 +649,7 @@ def decide(observation: dict, memory: dict) -> dict:
             if _distance(lanchero, SOUTH_BANK) <= BOARD_DISTANCE:
                 memory["balsa_retreat_after_artific_dock_started"] = True
             elif not lanchero.get("moving"):
-                action = _move(observation, lanchero, SOUTH_BANK,
+                action = _move(observation, lanchero, TRUCK_FERRY_CLEAR_POINT,
                                "balsa-retreat-from-truck-dock", memory)
                 if action and action.get("type") == "move_to":
                     memory["balsa_retreat_after_artific_dock_started"] = True
