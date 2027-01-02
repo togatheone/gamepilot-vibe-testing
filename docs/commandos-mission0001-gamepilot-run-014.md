@@ -49,3 +49,11 @@ The same-session policy reached mission 0001 after retrying the mission-selectio
 
 The policy also attempted to order LANCHERO/BALSA back toward the south bank while CONDUC walked. This action had high input latency in the trace and the ferry remained near the landing; the run does not show a successful clearance. The next local experiment therefore stages CONDUC at the earlier truck waypoint `(1474, 1449)` and removes the BALSA return/clear order. This is a hypothesis based on run014 telemetry, not a live-validated fix. The updated policy passes all 38 unit tests; mission 0001 remains incomplete until a new live run captures CAMION.
 
+## Dynamic intercept activation and live capture (run015–run016)
+
+Run015 tested the earlier staging point but still failed: CONDUC reached the truck route while the static movement command remained active. At about 100 map-scaled units, the truck was already on the waypoint, but `c.moving` remained true and the policy kept waiting for the route order to finish. The truck then left the waypoint faster than CONDUC could catch it. CONDUC died at 0 HP before boarding.
+
+The policy now switches from the staging route to dynamic seat interception as soon as CAMION is inside the loaded map and within 280 map-scaled units, even if CONDUC is still marked as moving. It retargets the normal SDL move order to the current truck/seat location and preserves the 82-unit boarding gate. All 39 unit tests pass.
+
+Run016 passed the live CAMION-capture probe in the isolated Ruzu profile: GamePilot started mission 0001 from the title, ferried CONDUC, moved toward the earlier waypoint, switched to dynamic interception, and observed CONDUC aboard CAMION at step 222 after 21 actions. CONDUC had 10 HP. The state showed `CONDUC.boarded_vehicle=3` and `CAMION.vehicle_driver=16`. This confirms the truck-capture subgoal through ordinary SDL inputs and the opt-in telemetry bridge. It does not complete mission 0001: the policy stopped immediately after capturing the truck; explosives, extraction, survivors, repeatability, and Switch hardware remain unverified. The test process used its own run016 NAND/SDMC profile and was stopped after capture; the pre-existing Ruzu PID 14240 remained untouched.
+
