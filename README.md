@@ -95,3 +95,7 @@ GamePilot completed the DEPOSITO objective and extracted COMANDO, FRANCOT, and A
 
 The policy stages CAMION until DEPOSITO is complete and uses navmesh-probed retreats for CONDUC at critical health. The current suite passes **72 tests**. Current-source Ruzu runs reached the ferry-to-truck approach, but patrol fire killed CONDUC and run 124 also lost CAMION before capture. Mission 0001 remains uncleared; the rendezvous and landing plan still needs work. See [runs 107–124](docs/commandos-mission0001-gamepilot-runs-107-124.md).
 
+## Latest live validation (2027-01-02): runs 125–128
+
+The GamePilot suite passes **84 tests**. Fast ferry orders let CONDUC capture CAMION, and run 128 completed the DEPOSITO objective and extracted CONDUC plus CAMION. ARTIFIC died to patrol fire after leaving BALSA, so mission 0001 remains uncleared. A follow-up ferry-passenger extraction policy is included but still needs a clean live run. See [runs 125–128](docs/commandos-mission0001-gamepilot-runs-125-128.md).
+
