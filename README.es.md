@@ -83,3 +83,7 @@ La policy de la misión 0001 ahora se reanuda a partir de la telemetría del con
 La policy de la misión 0001 se reanuda desde la telemetría del conductor y mantiene la conducción del camión por delante del combate mientras CONDUC está en CAMION. La suite pasa **66 pruebas**. La ejecución 058 colocó la carga en DEPOSITO y llevó a ARTIFIC de vuelta en la balsa, pero el runtime terminó con `complete` y `failed` activos después de la muerte de los comandos: fue un fallo, no una victoria. La policy ahora prioriza `failed`. Detalles: [ejecuciones 055–058](docs/commandos-mission0001-gamepilot-runs-055-058.md).
 
 
+## Validación en vivo más reciente (2027-01-02)
+
+La policy pasa **66 pruebas**, pero la misión 0001 aún no está completada. Una ejecución limpia capturó CAMION; luego la telemetría mostró a CONDUC fuera del vehículo y el camión detenido tras la primera orden de conducción. El fuego enemigo terminó la prueba. La policy también prioriza el indicador nativo `failed` cuando aparece junto con `complete`. Detalles: [ejecuciones 055–059](docs/commandos-mission0001-gamepilot-runs-055-059.md).
+
