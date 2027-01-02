@@ -81,37 +81,32 @@ class BoatCaptureProbeTests(unittest.TestCase):
         self.assertEqual(first["type"], "move_to")
         self.assertIsNone(second)
 
-    def test_clears_balsa_away_before_attempting_truck_boarding(self):
-        lanchero = {"token": "LANCHERO", "index": 13, "x": 754, "y": 690.7,
-                    "z": 0, "boarded_vehicle": 14}
-        balsa = {"token": "BALSA", "index": 14, "x": 754, "y": 690.7,
+    def test_moves_conduc_to_next_camion_route_point_without_slow_balsa_return(self):
+        lanchero = {"token": "LANCHERO", "index": 13, "x": 1194, "y": 1255,
+                    "z": 0, "boarded_vehicle": 14, "moving": False}
+        balsa = {"token": "BALSA", "index": 14, "x": 1194, "y": 1255,
                  "z": 0, "vehicle": True, "dead": False, "vehicle_driver": 13}
-        conduc = {"token": "CONDUC", "index": 16, "x": 754, "y": 714.7,
+        conduc = {"token": "CONDUC", "index": 16, "x": 1194, "y": 1279,
                   "z": 0, "dead": False, "boarded_vehicle": -1, "moving": False}
-        camion = {"token": "CAMION", "index": 3, "x": 754, "y": 692,
+        camion = {"token": "CAMION", "index": 3, "x": 2050, "y": 1950,
                   "z": 0, "vehicle": True, "dead": False, "vehicle_driver": -1}
         observation = {"screen": 6, "mission": 1, "selected": 11,
                        "map_size": {"width": 1828, "height": 1490},
                        "actors": [lanchero, balsa, conduc, camion]}
-        memory = {"conduc_ferried": True, "landing_reached": True,
-                  "route_complete": True}
+        memory = {"conduc_ferried": True, "landing_reached": True}
 
         result = POLICY.decide(observation, memory)
 
-        self.assertEqual(result["action"], {"type": "select_actor", "actor": 13})
-
-        observation["selected"] = 13
-        result = POLICY.decide(observation, memory)
-        self.assertEqual(result["action"]["type"], "move_to")
-        self.assertEqual(result["summary"], "BALSA clearing the CAMION interaction radius")
-
-        lanchero["x"], lanchero["y"] = 248.3, 2141.1
-        result = POLICY.decide(observation, memory)
         self.assertEqual(result["action"], {"type": "select_actor", "actor": 16})
 
         observation["selected"] = 16
         result = POLICY.decide(observation, memory)
-        self.assertEqual(result["action"], {"type": "key", "key": "x"})
+        self.assertEqual(result["action"], {"type": "move_to", "actor": 16,
+                                             "x": 1474.0, "y": 1449.0, "z": 0.0})
+        self.assertEqual(result["summary"], "CONDUC moving to the next CAMION route point")
+
+        conduc["moving"] = True
+        self.assertIsNone(POLICY.decide(observation, memory)["action"])
 
     def test_starts_boat_sequence_before_truck_enters_map(self):
         actors = [
