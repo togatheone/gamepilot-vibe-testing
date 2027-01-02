@@ -223,6 +223,7 @@ class CommandosAdapter:
             trace["actors"][token] = {
                 "hp": actor["health"],
                 "dead": actor["dead"],
+                "extracted": actor["extracted"],
                 "boarded": actor["boarded"],
                 "boarded_vehicle": actor["boarded_vehicle"],
                 "boarded_seat": actor["boarded_seat"],
@@ -454,12 +455,13 @@ class CommandosAdapter:
                     camera_x, camera_y, zoom = observation["camera"]
                     half_w = viewport_w * 0.5 / zoom
                     half_h = viewport_h * 0.5 / zoom
-                    expected_x = map_w * 0.5 if map_w <= half_w * 2 else max(
-                        half_w, min(x, map_w - half_w))
-                    expected_y = map_h * 0.5 if map_h <= half_h * 2 else max(
-                        half_h, min(map_y, map_h - half_h))
-                    if (abs(camera_x - expected_x) < 20 and
-                            abs(camera_y - expected_y) < 20):
+                    target_screen_x = viewport_w * 0.5 + (x - camera_x) * zoom
+                    target_screen_y = viewport_h * 0.5 + (map_y - camera_y) * zoom
+                    # Minimap recentering can stop short of the ideal camera
+                    # center at map edges. Accept the result once the target is
+                    # actually clickable in the viewport.
+                    if (0 <= target_screen_x < viewport_w and
+                            0 <= target_screen_y < viewport_h):
                         break
                     time.sleep(0.05)
                 else:
