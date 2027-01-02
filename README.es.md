@@ -52,14 +52,14 @@ Al pedir ayuda a una IA, comparte el contrato del adaptador, el código relevant
 
 El adaptador también lee los estados `planting_bomb` y `extracting` de cada actor. Los traces compactos incluyen ARTIFIC, FRANCOT, CAMION y todos los objetivos de la misión con sus estados de finalización e interacción. Estas señales permiten crear policies para objetivos con explosivos y extracción; la policy de Commandos incluida todavía cubre solo la misión 0000.
 
-`examples/commandos-mission0001-policy.py` es una policy experimental de GamePilot para la misión 0001. Planifica el transporte en balsa, la captura del CAMION, el objetivo explosivo y la extracción. La suite local pasa 54 pruebas. Las ejecuciones 050–053 probaron la prioridad de amenazas y la evasión. La evasión directa prolongó la supervivencia de CONDUC hasta el paso 362, pero murió a unos 863 unidades de la entrada del conductor antes de capturar el CAMION. La suite local pasa 59 pruebas, incluida la evasión directa y la retirada con salud crítica; la misión completa y el hardware Switch siguen sin verificarse. Consulta el [informe de las ejecuciones 050–053](docs/commandos-mission0001-gamepilot-runs-050-053.md), el [informe de la ejecución 049](docs/commandos-mission0001-gamepilot-run-049.md) y el [historial de las ejecuciones 044–048](docs/commandos-mission0001-gamepilot-runs-044-047.md).
+`examples/commandos-mission0001-policy.py` es la primera policy experimental para la misión 0001. Usa waypoints authored para interceptar el CAMION, consulta rutas cercanas del navmesh para reducir la exposición a enemigos, transporta a ARTIFIC hasta DEPOSITO, coloca la bomba y planifica la extracción con entradas SDL normales. Veinticuatro pruebas unitarias cubren transiciones principales, incluida la telemetría duplicada de vehículos, la recuperación tras reinicio, la espera a que termine el movimiento y la detección de fallos fatales. En ejecuciones reales en Ruzu, CONDUC cruzó el río, pero el navmesh no encontró una ruta alcanzable hasta el camión desde el punto de desembarque y las patrullas lo mataron. La policy ahora termina con fallo cuando muere un personaje necesario; la misión completa aún no se ha validado.
 
 ## Ejemplos incluidos
 
 - `plugin-demo.py`: contrato mínimo de una policy local.
 - `grid-collect-game.py`: juego pequeño autocontenido con llave y salida.
 - `commandos-mission0000-policy.py` y `commandos-sdmc-adapter.py`: integración de referencia para un port específico.
-- `commandos-mission0001-policy.py`: experimental mission strategy; live truck capture and bomb planting are verified separately, while full-mission completion remains unverified.
+- `commandos-mission0001-policy.py`: estrategia experimental, aún sin validar en una partida completa en el emulador.
 - `template.json`: plan visual inicial.
 - `authoring-checklist.pt-BR.md`: lista de comprobación para crear policies.
 
@@ -68,4 +68,8 @@ El ejemplo de cuadrícula termina en 13 pasos. Demuestra el contrato de policy e
 ## Límites
 
 El adaptador visual usa comparación local de imágenes e input de escritorio. El modo plugin depende del adaptador y las interfaces específicas del juego. Commandos se validó con el bridge del port nativo; este paquete todavía no se ha validado con un segundo juego externo.
+
+## Actualización: ejecución 054 de Commandos, misión 0001
+
+La ejecución 054 llegó al punto de encuentro del ferry, pero el piloto se atascó antes de que CONDUC desembarcara y no completó la misión. Encontramos dos causas: las órdenes defensivas podían adelantarse mientras CONDUC estaba a bordo de BALSA, y la telemetría podía seleccionar una entrada duplicada de BALSA en `(0, 0)`. La policy ahora omite esas órdenes durante el trayecto y el adaptador selecciona la BALSA más cercana a LANCHERO. Añadimos una prueba de regresión para el registro duplicado. Pasan las 60 pruebas; estos cambios aún necesitan una nueva ejecución en vivo en Ruzu. Consulta [el informe de la ejecución 054](docs/commandos-mission0001-gamepilot-run-054-followup.md).
 
