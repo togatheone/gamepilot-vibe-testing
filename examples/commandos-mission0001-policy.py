@@ -41,10 +41,12 @@ TRUCK_SAFE_ROUTE_POINT = (960.0, 800.0, 0.0)
 # the way to SOUTH_BANK left ARTIFIC exposed long enough to die under fire.
 TRUCK_FERRY_CLEAR_POINT = (1575.0, 1193.0, 0.0)
 BOARD_DISTANCE = 115.0
-TRUCK_INTERCEPT_ACTIVATION_DISTANCE = 280.0
+TRUCK_INTERCEPT_ACTIVATION_DISTANCE = 420.0
+TRUCK_EXIT_RADIUS = 70.0
 MOVE_REISSUE_SECONDS = 8.0
 KEY_REISSUE_SECONDS = 2.0
 STANCE_REISSUE_SECONDS = 8.0
+VEHICLE_TOGGLE_REISSUE_SECONDS = 8.0
 MENU_REISSUE_SECONDS = 1.5
 
 
@@ -131,7 +133,14 @@ def _menu_key(observation: dict, memory: dict, key: str,
 def _key(observation: dict, actor: dict, key: str, context: str,
          memory: dict, force: bool = False) -> dict | None:
     now = time.monotonic()
-    reissue_seconds = STANCE_REISSUE_SECONDS if key == "c" else KEY_REISSUE_SECONDS
+    if key == "c":
+        reissue_seconds = STANCE_REISSUE_SECONDS
+    elif key == "x":
+        # Boarding/disembarking is a toggle. Live bridge telemetry can lag
+        # several seconds, so retrying X too quickly boards the actor again.
+        reissue_seconds = VEHICLE_TOGGLE_REISSUE_SECONDS
+    else:
+        reissue_seconds = KEY_REISSUE_SECONDS
     if (not force and memory.get("last_key_context") == context and
             now - memory.get("last_key_time", 0.0) < reissue_seconds):
         return None
@@ -421,6 +430,47 @@ def decide(observation: dict, memory: dict) -> dict:
         return {"done": "failure", "summary": "mission 0001 failed", "memory": memory}
     if observation.get("complete"):
         return {"done": "success", "summary": "mission 0001 complete", "memory": memory}
+    message = str(observation.get("message", "")).upper()
+    if "OBJECTIVES COMPLETE" in message and "PRESS X" in message:
+        exit_actors = _actors(observation)
+        exit_truck = exit_actors.get("CAMION")
+        exit_driver = exit_actors.get("CONDUC")
+        command = exit_actors.get("COMANDO")
+        if (exit_truck and exit_driver and
+                _drive_vehicle(exit_driver, exit_truck, EXIT_POINT) and
+                not exit_truck.get("extracted") and
+                _distance(exit_truck, EXIT_POINT) > TRUCK_EXIT_RADIUS):
+            action = _move(observation, exit_driver, EXIT_POINT,
+                           "truck-final-exit", memory,
+                           retarget_while_moving=True)
+            return {"action": action,
+                    "summary": "CAMION reaching the exact mission exit",
+                    "memory": memory}
+        if command and not command.get("dead"):
+            command_distance = _distance(command, EXIT_POINT)
+            if command.get("extracted"):
+                return {"action": None,
+                        "summary": "waiting for mission-complete confirmation",
+                        "memory": memory}
+            if command.get("moving") or command.get("extracting"):
+                return {"action": None,
+                        "summary": "COMANDO moving to the mission exit",
+                        "memory": memory}
+            context = ("objective-exit-confirm" if
+                       command_distance <= TRUCK_EXIT_RADIUS else
+                       "objective-exit-route")
+            action = _key(observation, command, "x", context, memory)
+            if action:
+                if action.get("type") == "key":
+                    memory["objective_exit_route_started"] = True
+                return {"action": action,
+                        "summary": ("confirming completed mission objectives" if
+                                    context == "objective-exit-confirm" else
+                                    "COMANDO routing to the mission exit"),
+                        "memory": memory}
+        return {"action": None,
+                "summary": "waiting for mission-complete confirmation",
+                "memory": memory}
     screen = observation.get("screen")
     if screen == 0:
         if observation.get("title_selection", 0) != 0:
@@ -522,8 +572,8 @@ def decide(observation: dict, memory: dict) -> dict:
     under_direct_foot_fire = (
         not conduc.get("boarded") and any(
             item.get("hostile") and not item.get("dead") and
-            (item.get("attack_target") == conduc["index"] or
-             (item.get("attacking") and _distance(item, conduc) <= 320.0))
+            ((item.get("attack_target") == conduc["index"] or
+              item.get("attacking")) and _distance(item, conduc) <= 180.0)
             for item in observation.get("actors", []))
     )
     if not vehicle_priority:
@@ -632,11 +682,11 @@ def decide(observation: dict, memory: dict) -> dict:
                     "summary": "waiting for CAMION to move before retargeting",
                     "memory": memory}
 
-        if _distance(camion, EXIT_POINT) <= 180.0:
+        if camion.get("extracted") or _distance(camion, EXIT_POINT) <= TRUCK_EXIT_RADIUS:
             memory["truck_exit_started"] = True
             memory["truck_exit_arrived"] = True
         else:
-            action = _move(observation, conduc, TRUCK_FERRY_DOCK,
+            action = _move(observation, conduc, EXIT_POINT,
                            "truck-to-exit", memory,
                            retarget_while_moving=True)
             if action and action.get("type") == "move_to":
@@ -647,7 +697,7 @@ def decide(observation: dict, memory: dict) -> dict:
                         "summary": "CAMION driving toward extraction after capture",
                         "memory": memory}
     if conduc_captured and memory.get("truck_exit_started") and not memory.get("truck_exit_arrived"):
-        if camion.get("extracted") or _distance(camion, EXIT_POINT) <= 180.0:
+        if camion.get("extracted") or _distance(camion, EXIT_POINT) <= TRUCK_EXIT_RADIUS:
             memory["truck_exit_arrived"] = True
         elif camion.get("moving"):
             return {"action": None,
@@ -730,7 +780,6 @@ def decide(observation: dict, memory: dict) -> dict:
         if memory.get("conduc_ferried"):
             if not memory.get("conduc_clear_of_balsa"):
                 if (not _boarded(conduc, balsa) and
-                        conduc.get("crawling", False) and
                         _distance(conduc, balsa) >= FERRY_CLEAR_DISTANCE):
                     memory["conduc_clear_of_balsa"] = True
                 else:
@@ -739,16 +788,6 @@ def decide(observation: dict, memory: dict) -> dict:
                                       "clear-balsa-disembark", memory)
                         return {"action": action,
                                 "summary": "CONDUC disembarking again to clear BALSA",
-                                "memory": memory}
-                    if not conduc.get("crawling", False):
-                        action = _key(observation, conduc, "c",
-                                      "conduc-crawl-clear-balsa", memory)
-                        # Key acknowledgement only means the bridge queued C;
-                        # the actor state can take another observation to show
-                        # the stance change. Do not issue any movement while
-                        # still exposed, even during the key reissue cooldown.
-                        return {"action": action,
-                                "summary": "CONDUC crawling clear of BALSA",
                                 "memory": memory}
                     action = _safe_move(
                         observation, conduc, CONDUC_CLEAR_POINT,
@@ -988,8 +1027,9 @@ def decide(observation: dict, memory: dict) -> dict:
         return {"action": action, "summary": "ARTIFIC boarding captured CAMION", "memory": memory}
 
     if _drive_vehicle(conduc, camion, EXIT_POINT):
-        if _distance(camion, EXIT_POINT) > 180.0 and not camion.get("moving"):
-            action = _move(observation, conduc, TRUCK_FERRY_DOCK,
+        if (_distance(camion, EXIT_POINT) > TRUCK_EXIT_RADIUS and
+                not camion.get("extracted") and not camion.get("moving")):
+            action = _move(observation, conduc, EXIT_POINT,
                            "truck-to-exit", memory)
             return {"action": action, "summary": "CAMION driving to the authored extraction point", "memory": memory}
 
@@ -1022,4 +1062,5 @@ def decide(observation: dict, memory: dict) -> dict:
             return {"action": action, "summary": "BALSA carrying the squad to the authored extraction point", "memory": memory}
 
     return {"action": None, "summary": "waiting for the extraction triggers to finish", "memory": memory}
+
 
