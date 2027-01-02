@@ -139,13 +139,29 @@ def _drive_vehicle(actor: dict, vehicle: dict, point: tuple[float, float, float]
     return vehicle.get("vehicle_driver") == actor["index"]
 
 
-def _stand_candidates(center: tuple[float, float, float], radius: float) -> list[list[float]]:
-    candidates = [[center[0], center[1], center[2]]]
+def _stand_candidates(center: tuple[float, float, float], radius: float,
+                      map_size: list[int] | tuple[int, int] | dict | None = None) -> list[list[float]]:
+    width = height = 0.0
+    if isinstance(map_size, dict):
+        width = float(map_size.get("width", 0) or 0)
+        height = float(map_size.get("height", 0) or 0)
+    elif isinstance(map_size, (list, tuple)) and len(map_size) >= 2:
+        width, height = float(map_size[0]), float(map_size[1])
+
+    def clamp_to_map(point: list[float]) -> list[float]:
+        if width <= 0 or height <= 0:
+            return point
+        x, y, z = point
+        x = min(max(x, 0.0), width)
+        map_y = min(max(y * 9.0 / 14.0 - z, 0.0), height)
+        return [x, (map_y + z) * 14.0 / 9.0, z]
+
+    candidates = [clamp_to_map([center[0], center[1], center[2]])]
     for step in range(8):
         angle = step * math.tau / 8.0
-        candidates.append([center[0] + math.cos(angle) * radius,
-                           center[1] + math.sin(angle) * radius,
-                           center[2]])
+        candidates.append(clamp_to_map([center[0] + math.cos(angle) * radius,
+                                        center[1] + math.sin(angle) * radius,
+                                        center[2]]))
     return candidates
 
 
@@ -228,7 +244,7 @@ def _safe_move(observation: dict, actor: dict,
     if _distance(actor, center) <= BOARD_DISTANCE:
         memory.pop("safe_move", None)
         return None
-    candidates = _stand_candidates(center, radius)
+    candidates = _stand_candidates(center, radius, observation.get("map_size"))
     request = memory.get("safe_move")
     current_max = max((probe.get("sequence", -1)
                        for probe in observation.get("path_probes", [])), default=-1)
@@ -522,6 +538,19 @@ def decide(observation: dict, memory: dict) -> dict:
             seat_target = (tuple(seat) if seat is not None else
                            (camion["x"], camion["y"], camion["z"]))
             seat_distance = _distance(conduc, seat_target)
+            if camion.get("moving"):
+                memory.pop("camion_stationary_since", None)
+            else:
+                stationary_since = memory.setdefault(
+                    "camion_stationary_since", time.monotonic())
+                truck_stationary_too_long = (
+                    time.monotonic() - stationary_since >= 3.0)
+                if truck_stationary_too_long:
+                    # A static CAMION cannot meet a waypoint intercept. Let
+                    # CONDUC approach its live driver-seat position instead
+                    # of waiting exposed at the predicted route crossing.
+                    memory["conduc_approach_done"] = True
+                    memory["truck_intercept_active"] = True
 
             # Stage at the truck's next authored waypoint while it is still
             # approaching. If the truck reaches the staging radius before the
