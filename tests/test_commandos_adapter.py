@@ -115,6 +115,26 @@ class CommandosAdapterTelemetryTests(unittest.TestCase):
             trace = instance.trace(instance.observe())
         self.assertEqual(trace["truck_driver_entry_distance"], 16.3)
 
+    def test_trace_selects_live_balsa_when_state_has_dummy_duplicate(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            (directory / "state.txt").write_text(state_text(
+                planting_bomb=False, extracting=False), encoding="utf-8")
+            instance = MODULE.CommandosAdapter(directory, max_state_age_seconds=2)
+            base = instance.observe()
+            def record(token: str, index: int, x: float, y: float) -> dict:
+                item = dict(base["actors"][0])
+                item.update(token=token, index=index, x=x, y=y, z=0.0)
+                return item
+            base["actors"] = [
+                record("LANCHERO", 1, 1154.0, 1127.8),
+                record("BALSA", 14, 1154.0, 1127.8),
+                record("BALSA", 27, 0.0, 0.0),
+            ]
+            trace = instance.trace(base)
+        self.assertEqual(trace["actors"]["BALSA"]["position"],
+                         [1154.0, 1127.8, 0.0])
+
     def test_menu_state_with_empty_mission_is_valid(self) -> None:
         text = state_text(planting_bomb=False, extracting=False)
         text = text.replace("screen|6", "screen|1").replace("mission|1", "mission|")
