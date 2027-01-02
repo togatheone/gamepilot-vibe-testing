@@ -663,6 +663,9 @@ def decide(observation: dict, memory: dict) -> dict:
 
     lanchero, balsa = actors["LANCHERO"], actors["BALSA"]
     conduc, camion, artific = actors["CONDUC"], actors["CAMION"], actors["ARTIFIC"]
+    deposit = next((item for item in observation.get("objectives", [])
+                    if item["token"].upper() == "DEPOSITO"), None)
+    deposit_completed = bool(deposit and deposit.get("completed"))
     # Confirm the ferry transition before threat handling. Otherwise a hostile
     # response can consume the step after X already disembarked CONDUC, leaving
     # the ferry phase pending and causing the next step to press X again.
@@ -825,20 +828,24 @@ def decide(observation: dict, memory: dict) -> dict:
                     "summary": "waiting for CAMION to move before retargeting",
                     "memory": memory}
 
-        if camion.get("extracted") or _distance(camion, EXIT_POINT) <= TRUCK_EXIT_RADIUS:
-            memory["truck_exit_started"] = True
-            memory["truck_exit_arrived"] = True
-        else:
-            action = _move(observation, conduc, EXIT_POINT,
-                           "truck-to-exit", memory,
-                           retarget_while_moving=True)
-            if action and action.get("type") == "move_to":
+        if deposit_completed:
+            if camion.get("extracted") or _distance(camion, EXIT_POINT) <= TRUCK_EXIT_RADIUS:
                 memory["truck_exit_started"] = True
-                memory["truck_exit_order_time"] = time.monotonic()
-            if action:
-                return {"action": action,
-                        "summary": "CAMION driving toward extraction after capture",
-                        "memory": memory}
+                memory["truck_exit_arrived"] = True
+            else:
+                action = _move(observation, conduc, EXIT_POINT,
+                               "truck-to-exit", memory,
+                               retarget_while_moving=True)
+                if action and action.get("type") == "move_to":
+                    memory["truck_exit_started"] = True
+                    memory["truck_exit_order_time"] = time.monotonic()
+                if action:
+                    return {"action": action,
+                            "summary": "CAMION driving toward extraction after capture",
+                            "memory": memory}
+        else:
+            memory.pop("truck_exit_started", None)
+            memory.pop("truck_exit_order_time", None)
     if conduc_captured and memory.get("truck_exit_started") and not memory.get("truck_exit_arrived"):
         if camion.get("extracted") or _distance(camion, EXIT_POINT) <= TRUCK_EXIT_RADIUS:
             memory["truck_exit_arrived"] = True
@@ -869,8 +876,6 @@ def decide(observation: dict, memory: dict) -> dict:
             return {"action": None,
                     "summary": "waiting for CAMION extraction state",
                     "memory": memory}
-    deposit = next((item for item in observation.get("objectives", [])
-                    if item["token"].upper() == "DEPOSITO"), None)
     if deposit is None:
         return {"action": None, "summary": "waiting for DEPOSITO objective telemetry", "memory": memory}
 
