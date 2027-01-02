@@ -97,3 +97,7 @@ The policy and regression suite now contain 68 passing unit tests. In Ruzu run 0
 ## Latest Mission 0001 GamePilot update (2027-01-02)
 
 The complete local suite passes **73 tests**. Run 074 still failed after 338 decisions: CONDUC took heavy damage between the crawl command and telemetry confirming the stance. The policy now waits for confirmed crawling before route or bomb actions, including while the key command is in its reissue cooldown. This code change has not yet been validated in a new live Ruzu run; mission completion remains unverified. See [the run 074 report](docs/commandos-mission0001-gamepilot-run-074-and-crawl-ack.md).
+
+## Commandos mission 0001 update (2027-01-02)
+
+The experimental GamePilot policy now sends CAMION first to the native diagnostic's interior route waypoint `(960, 800)`. The full local suite passes **76 tests**. Live run 082 could not validate the route because the bridge timed out acknowledging command 4 during menu startup; mission completion remains unverified. [Run 082 details](docs/commandos-mission0001-gamepilot-run-082-safe-truck-route-point.md).
