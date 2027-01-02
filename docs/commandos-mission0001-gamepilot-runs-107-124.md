@@ -15,7 +15,7 @@ Current local suite: **72 tests passing**
 | 118 | Test against the current source build before correcting retreat handling | The adapter stopped on “did not center the map on the target”; the command trace showed the failure before a route action. |
 | 120 | Current source NRO with reachable-route probing for critical retreat | The navmesh found routes, but CONDUC died under the patrols while moving to the chosen point. The selected retreat was about 128 units from the initial position. |
 | 122 | Kept the retreat active while awaiting navmesh results | CONDUC reached the retreat point but was hit again and died before capturing CAMION. |
-| 124 | Increased retreat distance below 50 HP and counted only completed moves against the retreat limit | CONDUC evaded fire, but CAMION was lost before capture and the run failed. |
+| 124 | Increased retreat distance below 50 HP and counted only completed moves against the retreat limit | The ferry reached the planned landing after CAMION had already passed it. CAMION was still alive and `extracted=false` at step 144, then was destroyed at step 145 before CONDUC could board. |
 
 ## Changes now in the package
 
@@ -27,5 +27,4 @@ Current local suite: **72 tests passing**
 
 ## Current status
 
-The policy and helper suite passes 72 tests. Live testing still has not cleared mission 0001. Runs 120, 122, and 124 show that path reachability alone does not make the current approach survivable: multiple patrols can kill CONDUC and destroy CAMION near the ferry landing. The next work is to change the rendezvous and landing plan so the driver never leaves the ferry directly inside that patrol cluster, then re-test from a clean mission.
-
+The policy and helper suite passes 72 tests. Live testing still has not cleared mission 0001. The latest telemetry does not show CAMION incorrectly extracted at mission start: run 124 begins with `extracted=false`, and the flag remains false while the truck follows its route. The immediate failure is timing: at step 139 CONDUC is still aboard BALSA near `(1193, 1286)` while CAMION is already near `(740, 896)`; at step 145 CAMION is dead. Runs 120 and 122 separately show that CONDUC's exposed approach is also not survivable. The next change must get CONDUC off the ferry earlier and move the rendezvous ahead of the truck, then re-test from a clean mission.
